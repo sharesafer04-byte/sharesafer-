@@ -20,6 +20,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   
-  # Assets ko abhi ke liye hata do (baad me logo add kar lenge)
+  # Assets ko abhi ke liye band rakho taaki error na aaye
   # assets:
   #   - assets/logo.png

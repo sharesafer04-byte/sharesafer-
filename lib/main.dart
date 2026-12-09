@@ -21,7 +21,6 @@ class ShareSaferApp extends StatelessWidget {
   }
 }
 
-// Motivational Messages (Market band hone par dikhenge)
 const List<String> motivationalMessages = [
   "📚 Market band hai, lekin tera dimaag khula hai. Aaj kuch naya seekh!",
   "🎯 Har bade trader ne chhote waqt me mehnat ki hai. Tu bhi kar raha hai!",
@@ -86,7 +85,6 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  // Signal ke hisab se COLOR (🟢 BUY / 🔴 SELL / 🟠 HOLD)
   Color getSignalColor(String signal) {
     if (signal.contains('BUY')) return Colors.green;
     if (signal.contains('SELL')) return Colors.red;
@@ -94,7 +92,19 @@ class _HomeScreenState extends State<HomeScreen> {
     return Colors.grey;
   }
 
-  // Market Hours Check (IST: 9:15 AM - 3:30 PM, Mon-Fri)
+  // NAYA: RSI ke hisab se Hold Advice
+  String getHoldAdvice(double rsi) {
+    if (rsi < 30) return "Stock sasta hai (Oversold). 5-7 din hold karo, accha profit dega!";
+    if (rsi < 50) return "Stock stable hai. 3-4 din hold karo.";
+    if (rsi < 70) return "Trend accha hai. 1-2 din aur hold kar sakte ho.";
+    return "Stock bahut mehenga ho gaya (Overbought). ABHI SELL KAR DO!";
+  }
+
+  Color getAdviceColor(double rsi) {
+    if (rsi > 70) return Colors.red;
+    return Colors.green;
+  }
+
   void checkMarketStatus() {
     DateTime now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     int day = now.weekday;
@@ -103,20 +113,13 @@ class _HomeScreenState extends State<HomeScreen> {
     int closeMinutes = 15 * 60 + 30;
 
     if (day >= 1 && day <= 5 && totalMinutes >= openMinutes && totalMinutes <= closeMinutes) {
-      setState(() {
-        isMarketOpen = true;
-        marketStatus = 'Market Open 🟢';
-      });
+      setState(() { isMarketOpen = true; marketStatus = 'Market Open 🟢'; });
     } else {
       setState(() {
         isMarketOpen = false;
-        if (day == 6 || day == 7) {
-          marketStatus = 'Weekend - Market Band 🔴';
-        } else if (totalMinutes < openMinutes) {
-          marketStatus = 'Abhi Khula Nahi (9:15 AM) 🔴';
-        } else {
-          marketStatus = 'Band Ho Gaya (3:30 PM) 🔴';
-        }
+        if (day == 6 || day == 7) marketStatus = 'Weekend - Market Band 🔴';
+        else if (totalMinutes < openMinutes) marketStatus = 'Abhi Khula Nahi (9:15 AM) 🔴';
+        else marketStatus = 'Band Ho Gaya (3:30 PM) 🔴';
       });
     }
   }
@@ -124,8 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> fetchMarketData() async {
     for (var stock in stocks) {
       try {
-        final url = Uri.parse(
-            'https://query1.finance.yahoo.com/v8/finance/chart/${stock['symbol']}?interval=1d&range=3mo');
+        final url = Uri.parse('https://query1.finance.yahoo.com/v8/finance/chart/${stock['symbol']}?interval=1d&range=3mo');
         final response = await http.get(url, headers: {'User-Agent': 'Mozilla/5.0'});
         if (response.statusCode == 200) {
           final data = json.decode(response.body);
@@ -148,27 +150,14 @@ class _HomeScreenState extends State<HomeScreen> {
           int start = len > 30 ? len - 30 : 0;
           for (int i = start; i < len; i++) {
             if (closes[i] != null && opens[i] != null && highs[i] != null && lows[i] != null) {
-              candles.add(CandleData(
-                x: (i - start).toDouble(),
-                open: (opens[i] as num).toDouble(),
-                close: (closes[i] as num).toDouble(),
-                high: (highs[i] as num).toDouble(),
-                low: (lows[i] as num).toDouble(),
-              ));
+              candles.add(CandleData(x: (i - start).toDouble(), open: (opens[i] as num).toDouble(), close: (closes[i] as num).toDouble(), high: (highs[i] as num).toDouble(), low: (lows[i] as num).toDouble()));
             }
           }
-
           setState(() {
-            stock['price'] = price;
-            stock['rsi'] = rsi;
-            stock['volume'] = currentVolume;
-            stock['signal'] = signal;
-            stock['candles'] = candles;
+            stock['price'] = price; stock['rsi'] = rsi; stock['volume'] = currentVolume; stock['signal'] = signal; stock['candles'] = candles;
           });
         }
-      } catch (e) {
-        setState(() => stock['signal'] = 'Error ❌');
-      }
+      } catch (e) { setState(() => stock['signal'] = 'Error ❌'); }
     }
   }
 
@@ -177,8 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
     double gainSum = 0, lossSum = 0;
     for (int i = prices.length - period; i < prices.length; i++) {
       double change = prices[i] - prices[i - 1];
-      if (change > 0) gainSum += change;
-      else lossSum += change.abs();
+      if (change > 0) gainSum += change; else lossSum += change.abs();
     }
     double avgGain = gainSum / period;
     double avgLoss = lossSum / period;
@@ -191,9 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
     double total = 0;
     for (var stock in stocks) {
       String sym = stock['symbol'];
-      if (holdings.containsKey(sym)) {
-        total += holdings[sym]!['qty']! * stock['price'];
-      }
+      if (holdings.containsKey(sym)) total += holdings[sym]!['qty']! * stock['price'];
     }
     return total;
   }
@@ -201,154 +187,129 @@ class _HomeScreenState extends State<HomeScreen> {
   double get totalPL => virtualBalance + holdingsValue - startingBalance;
   double get todayPL => virtualBalance + holdingsValue - sessionStartBalance;
 
+  // NAYA: Wallet Tap karne par Popup
+  void _showWalletDetails() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1C212E),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return Container(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[800], borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 20),
+              const Text("Portfolio Summary", style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 20),
+              _summaryRow("Total Cash", "₹${virtualBalance.toStringAsFixed(0)}"),
+              const SizedBox(height: 10),
+              _summaryRow("Holdings Value", "₹${holdingsValue.toStringAsFixed(0)}"),
+              const Divider(color: Colors.grey),
+              _summaryRow("Total Value", "₹${(virtualBalance + holdingsValue).toStringAsFixed(0)}", isBold: true),
+              _summaryRow("Total P/L", "${totalPL >= 0 ? '+' : ''}₹${totalPL.toStringAsFixed(0)}", color: totalPL >= 0 ? Colors.green : Colors.red, isBold: true),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () { Navigator.pop(ctx); setState(() => _selectedIndex = 3); },
+                  icon: const Icon(Icons.smart_toy),
+                  label: const Text("Ask AI Assistant"),
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black, padding: const EdgeInsets.all(15)),
+                ),
+              )
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _summaryRow(String label, String value, {Color? color, bool isBold = false}) {
+    return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      Text(label, style: TextStyle(color: Colors.grey, fontSize: 14, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+      Text(value, style: TextStyle(color: color ?? Colors.white, fontSize: 16, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+    ]);
+  }
+
   void showMotivationPopup() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1C212E),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(children: [
-          Icon(Icons.lightbulb, color: Color(0xFFD4AF37), size: 30),
-          SizedBox(width: 10),
-          Text('Market Band Hai!', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
+        title: const Row(children: [Icon(Icons.lightbulb, color: Color(0xFFD4AF37), size: 30), SizedBox(width: 10), Text('Market Band Hai!', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold))]),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(marketStatus, style: const TextStyle(color: Colors.grey, fontSize: 14)),
+          const SizedBox(height: 20),
+          Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF0B0E14), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFD4AF37), width: 1)), child: Text(randomMotivation, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w500, height: 1.5))),
+          const SizedBox(height: 15),
+          const Text('⏰ Market Time: 9:15 AM - 3:30 PM (Mon-Fri)', style: TextStyle(color: Colors.grey, fontSize: 12)),
         ]),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(marketStatus, style: const TextStyle(color: Colors.grey, fontSize: 14)),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0B0E14),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFD4AF37), width: 1),
-              ),
-              child: Text(
-                randomMotivation,
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w500, height: 1.5),
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Text('⏰ Market Time: 9:15 AM - 3:30 PM (Mon-Fri)', style: TextStyle(color: Colors.grey, fontSize: 12)),
-          ],
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx),
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
-            child: const Text('SAMAJH GAYA! 💪'),
-          ),
-        ],
+        actions: [ElevatedButton(onPressed: () => Navigator.pop(ctx), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black), child: const Text('SAMAJH GAYA! 💪'))],
       ),
     );
   }
 
   void showTradeDialog(String stockName, String symbol, double price, String type) {
-    if (!isMarketOpen) {
-      showMotivationPopup();
-      return;
-    }
+    if (!isMarketOpen) { showMotivationPopup(); return; }
     final TextEditingController qtyController = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1C212E),
         title: Text('$type • $stockName', style: const TextStyle(color: Colors.white)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Live Price: ₹${price.toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey)),
-            const SizedBox(height: 15),
-            TextField(
-              controller: qtyController,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: 'Quantity (kitne units?)',
-                hintStyle: const TextStyle(color: Colors.grey),
-                enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
-              ),
-            ),
-          ],
-        ),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Live Price: ₹${price.toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey)),
+          const SizedBox(height: 15),
+          TextField(controller: qtyController, keyboardType: TextInputType.number, autofocus: true, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Quantity (kitne units?)', hintStyle: const TextStyle(color: Colors.grey), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))))),
+        ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CANCEL', style: TextStyle(color: Colors.grey))),
-          ElevatedButton(
-            onPressed: () {
-              double qty = double.tryParse(qtyController.text) ?? 0;
-              if (qty <= 0) {
-                showMsg('Quantity daalo pehle!');
-                return;
-              }
-              Navigator.pop(ctx);
-              executeTrade(stockName, symbol, price, qty, type);
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
-            child: const Text('CONFIRM'),
-          ),
+          ElevatedButton(onPressed: () {
+            double qty = double.tryParse(qtyController.text) ?? 0;
+            if (qty <= 0) { showMsg('Quantity daalo pehle!'); return; }
+            Navigator.pop(ctx);
+            executeTrade(stockName, symbol, price, qty, type);
+          }, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black), child: const Text('CONFIRM')),
         ],
       ),
     );
   }
 
   void executeTrade(String stockName, String symbol, double price, double qty, String type) {
-    if (!isMarketOpen) {
-      showMotivationPopup();
-      return;
-    }
+    if (!isMarketOpen) { showMotivationPopup(); return; }
     double total = price * qty;
     if (type == 'BUY') {
-      if (total > virtualBalance) {
-        showMsg('Wallet me ₹${total.toStringAsFixed(0)} nahi hai!');
-        return;
-      }
+      if (total > virtualBalance) { showMsg('Wallet me ₹${total.toStringAsFixed(0)} nahi hai!'); return; }
       setState(() {
         virtualBalance -= total;
         if (holdings.containsKey(symbol)) {
-          double oldQty = holdings[symbol]!['qty']!;
-          double oldAvg = holdings[symbol]!['avg']!;
-          double newQty = oldQty + qty;
-          double newAvg = (oldQty * oldAvg + qty * price) / newQty;
+          double oldQty = holdings[symbol]!['qty']!; double oldAvg = holdings[symbol]!['avg']!;
+          double newQty = oldQty + qty; double newAvg = (oldQty * oldAvg + qty * price) / newQty;
           holdings[symbol] = {'qty': newQty, 'avg': newAvg};
-        } else {
-          holdings[symbol] = {'qty': qty, 'avg': price};
-        }
-        trades.add({
-          'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total,
-          'time': DateTime.now().toString().substring(0, 16),
-        });
+        } else { holdings[symbol] = {'qty': qty, 'avg': price}; }
+        trades.add({'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'time': DateTime.now().toString().substring(0, 16)});
       });
       showMsg('✅ BUY ho gaya! ₹${total.toStringAsFixed(0)} wallet se kata.');
     } else {
       double heldQty = holdings[symbol]?['qty'] ?? 0;
-      if (heldQty < qty) {
-        showMsg('⚠️ Tumhare paas sirf $heldQty units hain $stockName ke!');
-        return;
-      }
+      if (heldQty < qty) { showMsg('⚠️ Tumhare paas sirf $heldQty units hain $stockName ke!'); return; }
       double avgBuy = holdings[symbol]!['avg']!;
       double profit = (price - avgBuy) * qty;
       setState(() {
         virtualBalance += total;
         double newQty = heldQty - qty;
-        if (newQty <= 0) holdings.remove(symbol);
-        else holdings[symbol] = {'qty': newQty, 'avg': avgBuy};
-        trades.add({
-          'type': 'SELL', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'profit': profit,
-          'time': DateTime.now().toString().substring(0, 16),
-        });
+        if (newQty <= 0) holdings.remove(symbol); else holdings[symbol] = {'qty': newQty, 'avg': avgBuy};
+        trades.add({'type': 'SELL', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16)});
       });
       String pText = profit >= 0 ? '📈 PROFIT +₹${profit.toStringAsFixed(0)}' : '📉 LOSS ₹${profit.toStringAsFixed(0)}';
       showMsg('✅ SELL ho gaya! ₹${total.toStringAsFixed(0)} wallet me aaya. $pText');
     }
   }
 
-  void showMsg(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
+  void showMsg(String text) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text))); }
 
   @override
   Widget build(BuildContext context) {
@@ -356,36 +317,21 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFF0B0E14),
         title: Row(children: [
-          const Icon(Icons.trending_up, color: Color(0xFFD4AF37)),
-          const SizedBox(width: 10),
+          const Icon(Icons.trending_up, color: Color(0xFFD4AF37)), const SizedBox(width: 10),
           const Expanded(child: Text('SHARE SAFER AI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: isMarketOpen ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: isMarketOpen ? Colors.green : Colors.red),
-            ),
-            child: Text(marketStatus, style: TextStyle(color: isMarketOpen ? Colors.green : Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
-          ),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: isMarketOpen ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2), borderRadius: BorderRadius.circular(15), border: Border.all(color: isMarketOpen ? Colors.green : Colors.red)), child: Text(marketStatus, style: TextStyle(color: isMarketOpen ? Colors.green : Colors.red, fontSize: 10, fontWeight: FontWeight.bold))),
         ]),
         elevation: 0,
       ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [_buildHomeTab(), _buildMarketsTab(), _buildTradesTab(), _buildAITab(), _buildSettingsTab()],
-      ),
+      body: IndexedStack(index: _selectedIndex, children: [_buildHomeTab(), _buildMarketsTab(), _buildTradesTab(), _buildAssistantTab(), _buildSettingsTab()]),
       bottomNavigationBar: BottomNavigationBar(
-        backgroundColor: const Color(0xFF151A25),
-        selectedItemColor: const Color(0xFFD4AF37),
-        unselectedItemColor: Colors.grey,
-        currentIndex: _selectedIndex,
-        onTap: (i) => setState(() => _selectedIndex = i),
+        backgroundColor: const Color(0xFF151A25), selectedItemColor: const Color(0xFFD4AF37), unselectedItemColor: Colors.grey,
+        currentIndex: _selectedIndex, onTap: (i) => setState(() => _selectedIndex = i),
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.show_chart), label: 'Markets'),
           BottomNavigationBarItem(icon: Icon(Icons.receipt_long), label: 'Trades'),
-          BottomNavigationBarItem(icon: Icon(Icons.psychology), label: 'AI'),
+          BottomNavigationBarItem(icon: Icon(Icons.smart_toy), label: 'Assistant'),
           BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
         ],
       ),
@@ -396,74 +342,47 @@ class _HomeScreenState extends State<HomeScreen> {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFFD4AF37))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('DEMO WALLET (Cash)', style: TextStyle(color: Color(0xFFD4AF37), letterSpacing: 1)),
-            const SizedBox(height: 10),
-            Text('₹${virtualBalance.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 5),
-            const Text('Virtual money only • No real orders', style: TextStyle(color: Colors.grey, fontSize: 12)),
-          ]),
+        // NAYA: Touchable Wallet Box
+        GestureDetector(
+          onTap: _showWalletDetails,
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFFD4AF37))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                const Text('DEMO WALLET (Cash)', style: TextStyle(color: Color(0xFFD4AF37), letterSpacing: 1)),
+                const Icon(Icons.touch_app, color: Colors.grey, size: 20),
+              ]),
+              const SizedBox(height: 10),
+              Text('₹${virtualBalance.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              const Text('Tap for details • Virtual money only', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            ]),
+          ),
         ),
         const SizedBox(height: 15),
         Container(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: todayPL >= 0 ? const Color(0xFF0D3320) : const Color(0xFF331414),
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: todayPL >= 0 ? Colors.green : Colors.red, width: 2),
-          ),
+          decoration: BoxDecoration(color: todayPL >= 0 ? const Color(0xFF0D3320) : const Color(0xFF331414), borderRadius: BorderRadius.circular(15), border: Border.all(color: todayPL >= 0 ? Colors.green : Colors.red, width: 2)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(Icons.today, color: Color(0xFFD4AF37)),
-              const SizedBox(width: 10),
-              const Text("TODAY'S SESSION", style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold, letterSpacing: 1)),
-            ]),
+            Row(children: [const Icon(Icons.today, color: Color(0xFFD4AF37)), const SizedBox(width: 10), const Text("TODAY'S SESSION", style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold, letterSpacing: 1))]),
             const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: _miniStat('Started With', '₹${sessionStartBalance.toStringAsFixed(0)}')),
-              Expanded(child: _miniStat('Current Value', '₹${(virtualBalance + holdingsValue).toStringAsFixed(0)}')),
-            ]),
+            Row(children: [Expanded(child: _miniStat('Started With', '₹${sessionStartBalance.toStringAsFixed(0)}')), Expanded(child: _miniStat('Current Value', '₹${(virtualBalance + holdingsValue).toStringAsFixed(0)}'))]),
             const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: _miniStat("Today's P/L", '${todayPL >= 0 ? "+" : ""}₹${todayPL.toStringAsFixed(0)}',
-                  color: todayPL >= 0 ? Colors.green : Colors.red)),
-              Expanded(child: _miniStat('Total P/L', '${totalPL >= 0 ? "+" : ""}₹${totalPL.toStringAsFixed(0)}',
-                  color: totalPL >= 0 ? Colors.green : Colors.red)),
-            ]),
-            if (sessionStartTime != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('Session started: ${sessionStartTime!.toString().substring(0, 16)}',
-                    style: const TextStyle(color: Colors.grey, fontSize: 10)),
-              ),
+            Row(children: [Expanded(child: _miniStat("Today's P/L", '${todayPL >= 0 ? "+" : ""}₹${todayPL.toStringAsFixed(0)}', color: todayPL >= 0 ? Colors.green : Colors.red)), Expanded(child: _miniStat('Total P/L', '${totalPL >= 0 ? "+" : ""}₹${totalPL.toStringAsFixed(0)}', color: totalPL >= 0 ? Colors.green : Colors.red))]),
+            if (sessionStartTime != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Session started: ${sessionStartTime!.toString().substring(0, 16)}', style: const TextStyle(color: Colors.grey, fontSize: 10))),
           ]),
         ),
         const SizedBox(height: 20),
         const Text('Your Holdings', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
-        if (holdings.isEmpty)
-          const Text('Kuch hold nahi kar rahe abhi', style: TextStyle(color: Colors.grey)),
+        if (holdings.isEmpty) const Text('Kuch hold nahi kar rahe abhi', style: TextStyle(color: Colors.grey)),
         ...stocks.where((s) => holdings.containsKey(s['symbol'])).map((s) {
-          double qty = holdings[s['symbol']]!['qty']!;
-          double avg = holdings[s['symbol']]!['avg']!;
-          double current = s['price'];
-          double pl = (current - avg) * qty;
-          return Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                Text('$qty units @ ₹${avg.toStringAsFixed(0)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
-              ]),
-              Text(pl >= 0 ? '+₹${pl.toStringAsFixed(0)}' : '₹${pl.toStringAsFixed(0)}',
-                  style: TextStyle(color: pl >= 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold)),
-            ]),
-          );
+          double qty = holdings[s['symbol']]!['qty']!; double avg = holdings[s['symbol']]!['avg']!; double current = s['price']; double pl = (current - avg) * qty;
+          return Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text('$qty units @ ₹${avg.toStringAsFixed(0)}', style: const TextStyle(color: Colors.grey, fontSize: 12))]),
+            Text(pl >= 0 ? '+₹${pl.toStringAsFixed(0)}' : '₹${pl.toStringAsFixed(0)}', style: TextStyle(color: pl >= 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold)),
+          ]));
         }),
         const SizedBox(height: 20),
         const Text('Top Movers (Live)', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
@@ -474,304 +393,127 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _miniStat(String label, String value, {Color? color}) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),
-      const SizedBox(height: 4),
-      Text(value, style: TextStyle(color: color ?? Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)), const SizedBox(height: 4), Text(value, style: TextStyle(color: color ?? Colors.white, fontSize: 16, fontWeight: FontWeight.bold))]);
+  }
+
+  // NAYA: AI Assistant Tab
+  Widget _buildAssistantTab() {
+    double totalInvested = 0;
+    for (var h in holdings.values) { totalInvested += h['qty']! * h['avg']!; }
+    
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text("Namaste Bhai! Main tera AI Assistant hoon.", style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        const Text("Main tera portfolio analyze karke bataunga ki kya karna chahiye.", style: TextStyle(color: Colors.grey)),
+        const SizedBox(height: 20),
+        
+        if (holdings.isEmpty)
+          Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: const Column(children: [Icon(Icons.shopping_cart, color: Colors.grey, size: 40), SizedBox(height: 10), Text("Portfolio khaali hai!", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)), SizedBox(height: 5), Text("Home tab se kuch stocks kharido taaki main advice de sakun.", style: TextStyle(color: Colors.grey), textAlign: TextAlign.center)]))
+        else ...[
+          Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFFD4AF37))), child: Column(children: [
+            _summaryRow("Total Invested", "₹${totalInvested.toStringAsFixed(0)}"), const SizedBox(height: 10),
+            _summaryRow("Current Value", "₹${holdingsValue.toStringAsFixed(0)}"), const SizedBox(height: 10),
+            const Divider(color: Colors.grey),
+            _summaryRow("Net P/L", "${totalPL >= 0 ? '+' : ''}₹${totalPL.toStringAsFixed(0)}", color: totalPL >= 0 ? Colors.green : Colors.red, isBold: true),
+          ])),
+          const SizedBox(height: 20),
+          const Text("My Advice (RSI Based)", style: TextStyle(color: Color(0xFFD4AF37), fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 15),
+          ...stocks.where((s) => holdings.containsKey(s['symbol'])).map((s) {
+            double qty = holdings[s['symbol']]!['qty']!; double avg = holdings[s['symbol']]!['avg']!; double current = s['price']; double pl = (current - avg) * qty;
+            double rsi = s['rsi']; String advice = getHoldAdvice(rsi); Color adviceColor = getAdviceColor(rsi);
+            return Container(margin: const EdgeInsets.only(bottom: 15), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12), border: Border.all(color: adviceColor, width: 1)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)), Text(pl >= 0 ? '+₹${pl.toStringAsFixed(0)}' : '₹${pl.toStringAsFixed(0)}', style: TextStyle(color: pl >= 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold))]),
+              const SizedBox(height: 5), Text('$qty units @ ₹${avg.toStringAsFixed(0)} (Current: ₹${current.toStringAsFixed(0)})', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+              const SizedBox(height: 10), Row(children: [const Icon(Icons.analytics, color: Color(0xFFD4AF37), size: 20), const SizedBox(width: 5), Text('RSI: ${rsi.toStringAsFixed(1)}', style: const TextStyle(color: Colors.grey, fontSize: 12))]),
+              const SizedBox(height: 10), Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: adviceColor.withOpacity(0.1), borderRadius: BorderRadius.circular(8)), child: Row(children: [Icon(adviceColor == Colors.red ? Icons.warning : Icons.check_circle, color: adviceColor, size: 20), const SizedBox(width: 10), Expanded(child: Text(advice, style: TextStyle(color: adviceColor, fontWeight: FontWeight.bold, fontSize: 14)))])),
+            ]));
+          }),
+        ],
+      ],
+    );
   }
 
   Widget _buildMarketsTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text('📊 Candlestick Charts (Last 30 Days)', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 15),
-        ...stocks.map((s) => _candleCard(s)),
-      ],
-    );
+    return ListView(padding: const EdgeInsets.all(16), children: [const Text('📊 Candlestick Charts (Last 30 Days)', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 15), ...stocks.map((s) => _candleCard(s))]);
   }
 
   Widget _candleCard(Map<String, dynamic> s) {
-    List<CandleData> candles = s['candles'] ?? [];
-    Color sigColor = getSignalColor(s['signal']);
-    if (candles.isEmpty) {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 15),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
-        child: const Text('Loading candles...', style: TextStyle(color: Colors.grey)),
-      );
-    }
-    double minPrice = candles.map((c) => c.low).reduce((a, b) => a < b ? a : b);
-    double maxPrice = candles.map((c) => c.high).reduce((a, b) => a > b ? a : b);
-    double range = maxPrice - minPrice;
-    if (range == 0) range = 1;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 15),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Row(children: [
-            Container(width: 10, height: 10, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)),
-            const SizedBox(width: 8),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-              Text('₹${(s['price'] as double).toStringAsFixed(2)}', style: TextStyle(color: sigColor)),
-            ]),
-          ]),
-          Text(s['signal'], style: TextStyle(color: sigColor, fontWeight: FontWeight.bold)),
-        ]),
-        const SizedBox(height: 15),
-        SizedBox(
-          height: 150,
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _CandlePainter(candles, minPrice - range * 0.05, range * 1.1),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          _actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')),
-          const SizedBox(width: 8),
-          _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL')),
-        ]),
-      ]),
-    );
+    List<CandleData> candles = s['candles'] ?? []; Color sigColor = getSignalColor(s['signal']);
+    if (candles.isEmpty) return Container(margin: const EdgeInsets.only(bottom: 15), padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: const Text('Loading candles...', style: TextStyle(color: Colors.grey)));
+    double minPrice = candles.map((c) => c.low).reduce((a, b) => a < b ? a : b); double maxPrice = candles.map((c) => c.high).reduce((a, b) => a > b ? a : b); double range = maxPrice - minPrice; if (range == 0) range = 1;
+    return Container(margin: const EdgeInsets.only(bottom: 15), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Row(children: [Container(width: 10, height: 10, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)), const SizedBox(width: 8), Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)), Text('₹${(s['price'] as double).toStringAsFixed(2)}', style: TextStyle(color: sigColor))])]), Text(s['signal'], style: TextStyle(color: sigColor, fontWeight: FontWeight.bold))]),
+      const SizedBox(height: 15), SizedBox(height: 150, child: CustomPaint(size: Size.infinite, painter: _CandlePainter(candles, minPrice - range * 0.05, range * 1.1))),
+      const SizedBox(height: 10), Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [_actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')), const SizedBox(width: 8), _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL'))]),
+    ]));
   }
 
   Widget _buildTradesTab() {
-    return trades.isEmpty
-        ? const Center(child: Text('Koi trade nahi hai abhi', style: TextStyle(color: Colors.grey)))
-        : ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: trades.length,
-            itemBuilder: (ctx, i) {
-              var t = trades[i];
-              bool isBuy = t['type'] == 'BUY';
-              return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Icon(isBuy ? Icons.arrow_downward : Icons.arrow_upward, color: isBuy ? Colors.green : Colors.red),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${t['type']} • ${t['stock']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        Text('${t['qty']} units × ₹${(t['price'] as double).toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                        Text(t['time'], style: const TextStyle(color: Colors.grey, fontSize: 10)),
-                      ]),
-                    ),
-                    Text('₹${(t['total'] as double).toStringAsFixed(0)}',
-                        style: TextStyle(color: isBuy ? Colors.red : Colors.green, fontWeight: FontWeight.bold)),
-                  ]),
-                  if (t['type'] == 'SELL')
-                    Container(
-                      margin: const EdgeInsets.only(top: 10),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: (t['profit'] as double) >= 0 ? const Color(0xFF0D3320) : const Color(0xFF331414),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        const Text('Trade P/L:', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                        Text(
-                          (t['profit'] as double) >= 0 ? '+₹${(t['profit'] as double).toStringAsFixed(0)}' : '₹${(t['profit'] as double).toStringAsFixed(0)}',
-                          style: TextStyle(
-                            color: (t['profit'] as double) >= 0 ? Colors.green : Colors.red,
-                            fontWeight: FontWeight.bold, fontSize: 14),
-                        ),
-                      ]),
-                    ),
-                ]),
-              );
-            },
-          );
-  }
-
-  Widget _buildAITab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text('🤖 AI Strategy Lab (Real RSI)', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        const Text('RSI < 30 = Sasta (BUY) | RSI > 70 = Mehenga (SELL)', style: TextStyle(color: Colors.grey, fontSize: 12)),
-        const SizedBox(height: 20),
-        ...stocks.map((s) {
-          double rsi = s['rsi'];
-          String signal = s['signal'];
-          Color signalColor = getSignalColor(signal);
-          return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Row(children: [
-                Container(width: 10, height: 10, decoration: BoxDecoration(color: signalColor, shape: BoxShape.circle)),
-                const SizedBox(width: 8),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                  Text('₹${(s['price'] as double).toStringAsFixed(2)}', style: TextStyle(color: signalColor, fontSize: 12)),
-                ]),
-              ]),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(signal, style: TextStyle(color: signalColor, fontWeight: FontWeight.bold)),
-                Text('RSI: ${rsi.toStringAsFixed(1)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
-              ]),
-            ]),
-          );
-        }),
-      ],
-    );
+    return trades.isEmpty ? const Center(child: Text('Koi trade nahi hai abhi', style: TextStyle(color: Colors.grey))) : ListView.builder(padding: const EdgeInsets.all(16), itemCount: trades.length, itemBuilder: (ctx, i) {
+      var t = trades[i]; bool isBuy = t['type'] == 'BUY';
+      return Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Icon(isBuy ? Icons.arrow_downward : Icons.arrow_upward, color: isBuy ? Colors.green : Colors.red), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${t['type']} • ${t['stock']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text('${t['qty']} units × ₹${(t['price'] as double).toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey, fontSize: 12)), Text(t['time'], style: const TextStyle(color: Colors.grey, fontSize: 10))])), Text('₹${(t['total'] as double).toStringAsFixed(0)}', style: TextStyle(color: isBuy ? Colors.red : Colors.green, fontWeight: FontWeight.bold))]),
+        if (t['type'] == 'SELL') Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: (t['profit'] as double) >= 0 ? const Color(0xFF0D3320) : const Color(0xFF331414), borderRadius: BorderRadius.circular(8)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Trade P/L:', style: TextStyle(color: Colors.grey, fontSize: 12)), Text((t['profit'] as double) >= 0 ? '+₹${(t['profit'] as double).toStringAsFixed(0)}' : '₹${(t['profit'] as double).toStringAsFixed(0)}', style: TextStyle(color: (t['profit'] as double) >= 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold, fontSize: 14))])),
+      ]));
+    });
   }
 
   Widget _buildSettingsTab() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 20),
-        _settingTile(Icons.account_balance_wallet, 'Account Mode', 'DEMO • Cash ₹${virtualBalance.toStringAsFixed(0)}'),
-        _settingTile(Icons.access_time, 'Market Status', marketStatus),
-        _settingTile(Icons.language, 'Market Data', 'Connected • Live prices (Yahoo)'),
-        _settingTile(Icons.shield, 'Safety', 'No real-money trading'),
-        const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: () {
-              setState(() {
-                virtualBalance = 50000.00;
-                sessionStartBalance = 50000.00;
-                sessionStartTime = DateTime.now();
-                trades.clear();
-                holdings.clear();
-              });
-              showMsg('Demo account reset! Wallet ₹50,000 par aa gaya.');
-            },
-            icon: const Icon(Icons.refresh),
-            label: const Text('Reset Demo Account'),
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black, padding: const EdgeInsets.all(15)),
-          ),
-        ),
-      ]),
-    );
+    return SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 20),
+      _settingTile(Icons.account_balance_wallet, 'Account Mode', 'DEMO • Cash ₹${virtualBalance.toStringAsFixed(0)}'),
+      _settingTile(Icons.access_time, 'Market Status', marketStatus),
+      _settingTile(Icons.language, 'Market Data', 'Connected • Live prices (Yahoo)'),
+      _settingTile(Icons.shield, 'Safety', 'No real-money trading'),
+      const SizedBox(height: 20),
+      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: () { setState(() { virtualBalance = 50000.00; sessionStartBalance = 50000.00; sessionStartTime = DateTime.now(); trades.clear(); holdings.clear(); }); showMsg('Demo account reset! Wallet ₹50,000 par aa gaya.'); }, icon: const Icon(Icons.refresh), label: const Text('Reset Demo Account'), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black, padding: const EdgeInsets.all(15)))),
+    ]));
   }
 
   Widget _settingTile(IconData icon, String title, String subtitle) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [
-        Icon(icon, color: const Color(0xFFD4AF37)),
-        const SizedBox(width: 15),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-          ]),
-        ),
-      ]),
-    );
+    return Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(children: [Icon(icon, color: const Color(0xFFD4AF37)), const SizedBox(width: 15), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12))]))]));
   }
 
-  // ⭐ NAYA: Colored Dot + Colored "Live" Text wala Stock Card
   Widget _stockCard(Map<String, dynamic> s) {
     Color sigColor = getSignalColor(s['signal']);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Expanded(
-          child: Row(children: [
-            Container(width: 12, height: 12, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                const SizedBox(height: 4),
-                Text('Live • ₹${(s['price'] as double).toStringAsFixed(2)}',
-                    style: TextStyle(color: sigColor, fontSize: 12, fontWeight: FontWeight.w600)),
-              ]),
-            ),
-          ]),
-        ),
-        Row(children: [
-          _actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')),
-          const SizedBox(width: 8),
-          _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL')),
-        ]),
-      ]),
-    );
+    return Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      Expanded(child: Row(children: [Container(width: 12, height: 12, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)), const SizedBox(height: 4), Text('Live • ₹${(s['price'] as double).toStringAsFixed(2)}', style: TextStyle(color: sigColor, fontSize: 12, fontWeight: FontWeight.w600))]))]),
+      Row(children: [_actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')), const SizedBox(width: 8), _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL'))]),
+    ]));
   }
 
   Widget _actionBtn(String text, Color color, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-        decoration: BoxDecoration(
-            color: text == 'BUY' ? color : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: color)),
-        child: Text(text, style: TextStyle(color: text == 'BUY' ? Colors.black : color, fontWeight: FontWeight.bold, fontSize: 12)),
-      ),
-    );
+    return GestureDetector(onTap: onTap, child: Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8), decoration: BoxDecoration(color: text == 'BUY' ? color : Colors.transparent, borderRadius: BorderRadius.circular(20), border: Border.all(color: color)), child: Text(text, style: TextStyle(color: text == 'BUY' ? Colors.black : color, fontWeight: FontWeight.bold, fontSize: 12))));
   }
 }
 
-// Candle Data Model
 class CandleData {
-  final double x;
-  final double open;
-  final double close;
-  final double high;
-  final double low;
+  final double x; final double open; final double close; final double high; final double low;
   CandleData({required this.x, required this.open, required this.close, required this.high, required this.low});
 }
 
-// Custom Candlestick Painter
 class _CandlePainter extends CustomPainter {
-  final List<CandleData> data;
-  final double minPrice;
-  final double range;
-
+  final List<CandleData> data; final double minPrice; final double range;
   _CandlePainter(this.data, this.minPrice, this.range);
-
   @override
   void paint(Canvas canvas, Size size) {
     if (data.isEmpty) return;
-    double candleWidth = size.width / data.length;
-    double bodyWidth = candleWidth * 0.6;
-
+    double candleWidth = size.width / data.length; double bodyWidth = candleWidth * 0.6;
     for (int i = 0; i < data.length; i++) {
-      CandleData c = data[i];
-      double x = i * candleWidth + candleWidth / 2;
-      bool isGreen = c.close >= c.open;
-      Color color = isGreen ? Colors.green : Colors.red;
-
-      double highY = size.height - ((c.high - minPrice) / range) * size.height;
-      double lowY = size.height - ((c.low - minPrice) / range) * size.height;
-      double openY = size.height - ((c.open - minPrice) / range) * size.height;
-      double closeY = size.height - ((c.close - minPrice) / range) * size.height;
-
+      CandleData c = data[i]; double x = i * candleWidth + candleWidth / 2;
+      bool isGreen = c.close >= c.open; Color color = isGreen ? Colors.green : Colors.red;
+      double highY = size.height - ((c.high - minPrice) / range) * size.height; double lowY = size.height - ((c.low - minPrice) / range) * size.height;
+      double openY = size.height - ((c.open - minPrice) / range) * size.height; double closeY = size.height - ((c.close - minPrice) / range) * size.height;
       Paint wickPaint = Paint()..color = color..strokeWidth = 1;
       canvas.drawLine(Offset(x, highY), Offset(x, lowY), wickPaint);
-
-      double bodyTop = openY < closeY ? openY : closeY;
-      double bodyHeight = (openY - closeY).abs();
-      if (bodyHeight < 1) bodyHeight = 1;
+      double bodyTop = openY < closeY ? openY : closeY; double bodyHeight = (openY - closeY).abs(); if (bodyHeight < 1) bodyHeight = 1;
       Paint bodyPaint = Paint()..color = color;
       canvas.drawRect(Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight), bodyPaint);
     }
   }
-
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }

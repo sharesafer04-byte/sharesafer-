@@ -32,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
   double virtualBalance = 50000.00;
   List<Map<String, dynamic>> trades = [];
+  DateTime? lastResetTime;
 
   final List<Map<String, String>> stocks = [
     {'name': 'NIFTY 50', 'symbol': '^NSEI', 'price': '0'},
@@ -45,18 +46,38 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   Timer? _timer;
+  Timer? _autoResetTimer;
 
   @override
   void initState() {
     super.initState();
     fetchMarketData();
     _timer = Timer.periodic(const Duration(seconds: 10), (_) => fetchMarketData());
+    
+    // Auto-reset har 24 ghante baad
+    _autoResetTimer = Timer.periodic(const Duration(hours: 24), (_) {
+      _autoResetWallet();
+    });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _autoResetTimer?.cancel();
     super.dispose();
+  }
+
+  void _autoResetWallet() {
+    setState(() {
+      virtualBalance = 50000.00;
+      trades.clear();
+      lastResetTime = DateTime.now();
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Auto-reset: Wallet ₹50,000 par reset ho gaya!')),
+      );
+    }
   }
 
   Future<void> fetchMarketData() async {
@@ -85,10 +106,10 @@ class _HomeScreenState extends State<HomeScreen> {
         content: TextField(
           style: const TextStyle(color: Colors.white),
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Quantity (1 unit = ₹$price)',
-            hintStyle: TextStyle(color: Colors.grey),
-            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
+            hintStyle: const TextStyle(color: Colors.grey),
+            enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))),
           ),
           onSubmitted: (qty) {
             double quantity = double.tryParse(qty) ?? 1.0;
@@ -192,6 +213,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
             const SizedBox(height: 5),
             const Text('Virtual money only • No real orders', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            if (lastResetTime != null) ...[
+              const SizedBox(height: 5),
+              Text('Last reset: ${lastResetTime!.toString().substring(0, 16)}',
+                  style: const TextStyle(color: Colors.grey, fontSize: 10)),
+            ],
           ]),
         ),
         const SizedBox(height: 20),
@@ -295,6 +321,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Text('• Demo wallet alag hai real paisa se', style: TextStyle(color: Colors.grey, fontSize: 12)),
             Text('• Broker connection nahi hai', style: TextStyle(color: Colors.grey, fontSize: 12)),
             Text('• Sample signals investment advice nahi', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            Text('• Auto-reset har 24 ghante baad', style: TextStyle(color: Colors.grey, fontSize: 12)),
           ]),
         ),
       ]),
@@ -311,6 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _settingTile(Icons.account_balance_wallet, 'Account Mode', 'DEMO • ₹${virtualBalance.toStringAsFixed(0)} balance'),
         _settingTile(Icons.language, 'Market Data', 'Connected • Live prices (Yahoo)'),
         _settingTile(Icons.shield, 'Safety', 'No real-money trading'),
+        _settingTile(Icons.refresh, 'Auto-Reset', 'Har 24 ghante baad wallet reset'),
         const SizedBox(height: 20),
         SizedBox(
           width: double.infinity,
@@ -319,6 +347,7 @@ class _HomeScreenState extends State<HomeScreen> {
               setState(() {
                 virtualBalance = 50000.00;
                 trades.clear();
+                lastResetTime = DateTime.now();
               });
               ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Demo account reset ho gaya!')));

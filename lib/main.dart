@@ -21,7 +21,7 @@ class ShareSaferApp extends StatelessWidget {
   }
 }
 
-// Motivational Messages List
+// Motivational Messages (Market band hone par dikhenge)
 const List<String> motivationalMessages = [
   "📚 Market band hai, lekin tera dimaag khula hai. Aaj kuch naya seekh!",
   "🎯 Har bade trader ne chhote waqt me mehnat ki hai. Tu bhi kar raha hai!",
@@ -64,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Timer? _timer;
   bool isMarketOpen = false;
-  String marketStatus = '';
+  String marketStatus = 'Checking...';
   String randomMotivation = '';
 
   @override
@@ -86,15 +86,21 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  // Signal ke hisab se COLOR (🟢 BUY / 🔴 SELL / 🟠 HOLD)
+  Color getSignalColor(String signal) {
+    if (signal.contains('BUY')) return Colors.green;
+    if (signal.contains('SELL')) return Colors.red;
+    if (signal.contains('HOLD')) return Colors.orange;
+    return Colors.grey;
+  }
+
   // Market Hours Check (IST: 9:15 AM - 3:30 PM, Mon-Fri)
   void checkMarketStatus() {
-    DateTime now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30)); // IST
-    int day = now.weekday; // 1=Mon, 5=Fri
-    int hour = now.hour;
-    int minute = now.minute;
-    int totalMinutes = hour * 60 + minute;
-    int openMinutes = 9 * 60 + 15; // 9:15 AM
-    int closeMinutes = 15 * 60 + 30; // 3:30 PM
+    DateTime now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+    int day = now.weekday;
+    int totalMinutes = now.hour * 60 + now.minute;
+    int openMinutes = 9 * 60 + 15;
+    int closeMinutes = 15 * 60 + 30;
 
     if (day >= 1 && day <= 5 && totalMinutes >= openMinutes && totalMinutes <= closeMinutes) {
       setState(() {
@@ -107,9 +113,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if (day == 6 || day == 7) {
           marketStatus = 'Weekend - Market Band 🔴';
         } else if (totalMinutes < openMinutes) {
-          marketStatus = 'Market abhi khula nahi (9:15 AM) 🔴';
+          marketStatus = 'Abhi Khula Nahi (9:15 AM) 🔴';
         } else {
-          marketStatus = 'Market band ho gaya (3:30 PM) 🔴';
+          marketStatus = 'Band Ho Gaya (3:30 PM) 🔴';
         }
       });
     }
@@ -195,6 +201,50 @@ class _HomeScreenState extends State<HomeScreen> {
   double get totalPL => virtualBalance + holdingsValue - startingBalance;
   double get todayPL => virtualBalance + holdingsValue - sessionStartBalance;
 
+  void showMotivationPopup() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1C212E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(children: [
+          Icon(Icons.lightbulb, color: Color(0xFFD4AF37), size: 30),
+          SizedBox(width: 10),
+          Text('Market Band Hai!', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
+        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(marketStatus, style: const TextStyle(color: Colors.grey, fontSize: 14)),
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B0E14),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFD4AF37), width: 1),
+              ),
+              child: Text(
+                randomMotivation,
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w500, height: 1.5),
+              ),
+            ),
+            const SizedBox(height: 15),
+            const Text('⏰ Market Time: 9:15 AM - 3:30 PM (Mon-Fri)', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
+            child: const Text('SAMAJH GAYA! 💪'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void showTradeDialog(String stockName, String symbol, double price, String type) {
     if (!isMarketOpen) {
       showMotivationPopup();
@@ -239,50 +289,6 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
             child: const Text('CONFIRM'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void showMotivationPopup() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1C212E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(children: [
-          Icon(Icons.lightbulb, color: Color(0xFFD4AF37), size: 30),
-          SizedBox(width: 10),
-          Text('Market Band Hai!', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
-        ]),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(marketStatus, style: const TextStyle(color: Colors.grey, fontSize: 14)),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0B0E14),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFD4AF37), width: 1),
-              ),
-              child: Text(
-                randomMotivation,
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w500, height: 1.5),
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Text('⏰ Market Time: 9:15 AM - 3:30 PM (Mon-Fri)', style: TextStyle(color: Colors.grey, fontSize: 12)),
-          ],
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx),
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black),
-            child: const Text('SAMAJH GAYA! 💪'),
           ),
         ],
       ),
@@ -390,7 +396,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // DEMO WALLET
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFFD4AF37))),
@@ -403,8 +408,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
         const SizedBox(height: 15),
-
-        // TODAY'S SESSION BOX
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -438,7 +441,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
           ]),
         ),
-
         const SizedBox(height: 20),
         const Text('Your Holdings', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
@@ -466,7 +468,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 20),
         const Text('Top Movers (Live)', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 15),
-        ...stocks.take(4).map((s) => _stockCard(s['name'], s['symbol'], s['price'])),
+        ...stocks.take(4).map((s) => _stockCard(s)),
       ]),
     );
   }
@@ -492,6 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _candleCard(Map<String, dynamic> s) {
     List<CandleData> candles = s['candles'] ?? [];
+    Color sigColor = getSignalColor(s['signal']);
     if (candles.isEmpty) {
       return Container(
         margin: const EdgeInsets.only(bottom: 15),
@@ -511,20 +514,22 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-            Text('₹${(s['price'] as double).toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey)),
+          Row(children: [
+            Container(width: 10, height: 10, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)),
+            const SizedBox(width: 8),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+              Text('₹${(s['price'] as double).toStringAsFixed(2)}', style: TextStyle(color: sigColor)),
+            ]),
           ]),
-          Text(s['signal'], style: TextStyle(
-            color: s['signal'].contains('BUY') ? Colors.green : s['signal'].contains('SELL') ? Colors.red : Colors.orange,
-            fontWeight: FontWeight.bold)),
+          Text(s['signal'], style: TextStyle(color: sigColor, fontWeight: FontWeight.bold)),
         ]),
         const SizedBox(height: 15),
         SizedBox(
           height: 150,
           child: CustomPaint(
             size: Size.infinite,
-            painter: _CandlePainter(candles, minPrice - range * 0.05, maxPrice - minPrice + range * 0.1),
+            painter: _CandlePainter(candles, minPrice - range * 0.05, range * 1.1),
           ),
         ),
         const SizedBox(height: 10),
@@ -599,17 +604,19 @@ class _HomeScreenState extends State<HomeScreen> {
         ...stocks.map((s) {
           double rsi = s['rsi'];
           String signal = s['signal'];
-          Color signalColor = Colors.orange;
-          if (signal.contains('BUY')) signalColor = Colors.green;
-          if (signal.contains('SELL')) signalColor = Colors.red;
+          Color signalColor = getSignalColor(signal);
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                Text('₹${(s['price'] as double).toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+              Row(children: [
+                Container(width: 10, height: 10, decoration: BoxDecoration(color: signalColor, shape: BoxShape.circle)),
+                const SizedBox(width: 8),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  Text('₹${(s['price'] as double).toStringAsFixed(2)}', style: TextStyle(color: signalColor, fontSize: 12)),
+                ]),
               ]),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text(signal, style: TextStyle(color: signalColor, fontWeight: FontWeight.bold)),
@@ -673,23 +680,32 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _stockCard(String name, String symbol, double price) {
+  // ⭐ NAYA: Colored Dot + Colored "Live" Text wala Stock Card
+  Widget _stockCard(Map<String, dynamic> s) {
+    Color sigColor = getSignalColor(s['signal']);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 4),
-            Text('Live • ₹${price.toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+          child: Row(children: [
+            Container(width: 12, height: 12, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 4),
+                Text('Live • ₹${(s['price'] as double).toStringAsFixed(2)}',
+                    style: TextStyle(color: sigColor, fontSize: 12, fontWeight: FontWeight.w600)),
+              ]),
+            ),
           ]),
         ),
         Row(children: [
-          _actionBtn('BUY', Colors.green, () => showTradeDialog(name, symbol, price, 'BUY')),
+          _actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')),
           const SizedBox(width: 8),
-          _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(name, symbol, price, 'SELL')),
+          _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL')),
         ]),
       ]),
     );

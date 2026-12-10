@@ -42,7 +42,6 @@ class _CandlePainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
 
-// NAYA: PIE CHART PAINTER
 class _PieChartPainter extends CustomPainter {
   final List<double> percentages;
   final List<Color> colors;
@@ -59,7 +58,6 @@ class _PieChartPainter extends CustomPainter {
       canvas.drawArc(rect, startAngle, sweepAngle, true, paint);
       startAngle += sweepAngle;
     }
-    // Center hole for Donut chart look
     Paint centerPaint = Paint()..color = const Color(0xFF0B0E14);
     canvas.drawCircle(Offset(size.width / 2, size.height / 2), size.width * 0.5, centerPaint);
   }
@@ -489,15 +487,12 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
-  // NAYA: PIE CHART WIDGET
   Widget _buildPortfolioChart() {
     double totalValue = virtualBalance + holdingsValue;
     if (totalValue == 0) return const SizedBox.shrink();
-    
     List<double> percentages = [virtualBalance];
     List<String> labels = ['Cash'];
-    List<Color> colors = [const Color(0xFFD4AF37)]; // Gold for Cash
-    
+    List<Color> colors = [const Color(0xFFD4AF37)];
     for (var s in stocks) {
       if (holdings.containsKey(s['symbol'])) {
         double val = holdings[s['symbol']]!['qty']! * s['price'];
@@ -506,7 +501,6 @@ class _HomeScreenState extends State<HomeScreen> {
         colors.add(Colors.primaries[labels.length % Colors.primaries.length]);
       }
     }
-
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(15),
@@ -514,21 +508,64 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(children: [
         const Text('Portfolio Allocation', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 15),
-        SizedBox(
-          height: 150,
-          width: 150,
-          child: CustomPaint(painter: _PieChartPainter(percentages, colors)),
-        ),
+        SizedBox(height: 150, width: 150, child: CustomPaint(painter: _PieChartPainter(percentages, colors))),
         const SizedBox(height: 15),
-        Wrap(
-          spacing: 10,
-          runSpacing: 5,
-          children: List.generate(labels.length, (i) => Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 10, height: 10, decoration: BoxDecoration(color: colors[i], shape: BoxShape.circle)),
-            const SizedBox(width: 5),
-            Text('${labels[i]} (${((percentages[i] / totalValue) * 100).toStringAsFixed(0)}%)', style: const TextStyle(color: Colors.grey, fontSize: 10)),
-          ])),
-        ),
+        Wrap(spacing: 10, runSpacing: 5, children: List.generate(labels.length, (i) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 10, height: 10, decoration: BoxDecoration(color: colors[i], shape: BoxShape.circle)),
+          const SizedBox(width: 5),
+          Text('${labels[i]} (${((percentages[i] / totalValue) * 100).toStringAsFixed(0)}%)', style: const TextStyle(color: Colors.grey, fontSize: 10)),
+        ]))),
+      ]),
+    );
+  }
+
+  // NAYA: PERFORMANCE ANALYTICS WIDGET
+  Widget _buildPerformanceAnalytics() {
+    List<Map<String, dynamic>> sellTrades = trades.where((t) => t['type'] == 'SELL' && t['profit'] != null).toList();
+    int totalSellTrades = sellTrades.length;
+    int winningTrades = sellTrades.where((t) => (t['profit'] as double) > 0).length;
+    double winRate = totalSellTrades > 0 ? (winningTrades / totalSellTrades) * 100 : 0;
+    double totalProfit = sellTrades.fold(0, (sum, t) => sum + (t['profit'] as double));
+    double avgProfit = totalSellTrades > 0 ? totalProfit / totalSellTrades : 0;
+    double bestTrade = sellTrades.isEmpty ? 0 : sellTrades.map((t) => t['profit'] as double).reduce((a, b) => a > b ? a : b);
+    double worstTrade = sellTrades.isEmpty ? 0 : sellTrades.map((t) => t['profit'] as double).reduce((a, b) => a < b ? a : b);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('📊 Performance Analytics', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 15),
+        Row(children: [
+          Expanded(child: _analyticsBox('Win Rate', '${winRate.toStringAsFixed(0)}%', winRate >= 50 ? Colors.green : Colors.orange)),
+          const SizedBox(width: 10),
+          Expanded(child: _analyticsBox('Avg Profit', '₹${avgProfit.toStringAsFixed(0)}', avgProfit >= 0 ? Colors.green : Colors.red)),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: _analyticsBox('Best Trade', '₹${bestTrade.toStringAsFixed(0)}', Colors.green)),
+          const SizedBox(width: 10),
+          Expanded(child: _analyticsBox('Worst Trade', '₹${worstTrade.toStringAsFixed(0)}', Colors.red)),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: _analyticsBox('Total Trades', '$totalSellTrades', const Color(0xFFD4AF37))),
+          const SizedBox(width: 10),
+          Expanded(child: _analyticsBox('Total P/L', '₹${totalProfit.toStringAsFixed(0)}', totalProfit >= 0 ? Colors.green : Colors.red)),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _analyticsBox(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: const Color(0xFF0B0E14), borderRadius: BorderRadius.circular(8)),
+      child: Column(children: [
+        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 10)),
+        const SizedBox(height: 5),
+        Text(value, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.bold)),
       ]),
     );
   }
@@ -543,9 +580,10 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 10),
         const Text("Main tera portfolio analyze karke bataunga ki kya karna chahiye.", style: TextStyle(color: Colors.grey)),
         const SizedBox(height: 20),
-        
-        // NAYA: PIE CHART YAHAN ADD HUA
         _buildPortfolioChart(),
+        
+        // NAYA: ANALYTICS YAHAN ADD HUA
+        if (trades.isNotEmpty) _buildPerformanceAnalytics(),
 
         if (holdings.isEmpty)
           Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: const Column(children: [Icon(Icons.shopping_cart, color: Colors.grey, size: 40), SizedBox(height: 10), Text("Portfolio khaali hai!", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)), SizedBox(height: 5), Text("Home tab se kuch stocks kharido taaki main advice de sakun.", style: TextStyle(color: Colors.grey), textAlign: TextAlign.center)]))

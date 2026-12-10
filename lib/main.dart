@@ -296,30 +296,40 @@ class _HomeScreenState extends State<HomeScreen> {
   void showTradeDialog(String stockName, String symbol, double price, String type) {
     if (!isMarketOpen) { showMotivationPopup(); return; }
     final TextEditingController qtyController = TextEditingController();
+    final TextEditingController targetController = TextEditingController();
+    final TextEditingController slController = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1C212E),
         title: Text('$type • $stockName', style: const TextStyle(color: Colors.white)),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Live Price: ₹${price.toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey)),
-          const SizedBox(height: 15),
-          TextField(controller: qtyController, keyboardType: TextInputType.number, autofocus: true, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Quantity (kitne units?)', hintStyle: const TextStyle(color: Colors.grey), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))))),
-        ]),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Live Price: ₹${price.toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey)),
+            const SizedBox(height: 15),
+            TextField(controller: qtyController, keyboardType: TextInputType.number, autofocus: true, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Quantity (kitne units?)', hintStyle: const TextStyle(color: Colors.grey), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))))),
+            const SizedBox(height: 10),
+            TextField(controller: targetController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Target Price (Optional)', hintStyle: const TextStyle(color: Colors.green), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.green)))),
+            const SizedBox(height: 10),
+            TextField(controller: slController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Stop Loss (Optional)', hintStyle: const TextStyle(color: Colors.red), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.red)))),
+          ]),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CANCEL', style: TextStyle(color: Colors.grey))),
           ElevatedButton(onPressed: () {
             double qty = double.tryParse(qtyController.text) ?? 0;
+            double target = double.tryParse(targetController.text) ?? 0;
+            double sl = double.tryParse(slController.text) ?? 0;
             if (qty <= 0) { showMsg('Quantity daalo pehle!'); return; }
             Navigator.pop(ctx);
-            executeTrade(stockName, symbol, price, qty, type);
+            executeTrade(stockName, symbol, price, qty, type, target, sl);
           }, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black), child: const Text('CONFIRM')),
         ],
       ),
     );
   }
 
-  void executeTrade(String stockName, String symbol, double price, double qty, String type) {
+  void executeTrade(String stockName, String symbol, double price, double qty, String type, double target, double sl) {
     if (!isMarketOpen) { showMotivationPopup(); return; }
     double total = price * qty;
     if (type == 'BUY') {
@@ -331,9 +341,9 @@ class _HomeScreenState extends State<HomeScreen> {
           double oldAvg = holdings[symbol]!['avg']!;
           double newQty = oldQty + qty;
           double newAvg = (oldQty * oldAvg + qty * price) / newQty;
-          holdings[symbol] = {'qty': newQty, 'avg': newAvg};
+          holdings[symbol] = {'qty': newQty, 'avg': newAvg, 'target': target, 'sl': sl};
         } else {
-          holdings[symbol] = {'qty': qty, 'avg': price};
+          holdings[symbol] = {'qty': qty, 'avg': price, 'target': target, 'sl': sl};
         }
         trades.add({'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'time': DateTime.now().toString().substring(0, 16)});
       });
@@ -346,7 +356,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         virtualBalance += total;
         double newQty = heldQty - qty;
-        if (newQty <= 0) holdings.remove(symbol); else holdings[symbol] = {'qty': newQty, 'avg': avgBuy};
+        if (newQty <= 0) holdings.remove(symbol); else holdings[symbol] = {'qty': newQty, 'avg': avgBuy, 'target': target, 'sl': sl};
         trades.add({'type': 'SELL', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16)});
       });
       String pText = profit >= 0 ? '📈 PROFIT +₹${profit.toStringAsFixed(0)}' : '📉 LOSS ₹${profit.toStringAsFixed(0)}';
@@ -430,20 +440,33 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
         const SizedBox(height: 20),
-        const Text('Your Holdings', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+        const Text('Your Holdings (with Target/SL)', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         if (holdings.isEmpty) const Text('Kuch hold nahi kar rahe abhi', style: TextStyle(color: Colors.grey)),
         ...stocks.where((s) => holdings.containsKey(s['symbol'])).map((s) {
           double qty = holdings[s['symbol']]!['qty']!;
           double avg = holdings[s['symbol']]!['avg']!;
+          double target = holdings[s['symbol']]!['target'] ?? 0;
+          double sl = holdings[s['symbol']]!['sl'] ?? 0;
           double current = s['price'];
           double pl = (current - avg) * qty;
-          return Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              Text('$qty units @ ₹${avg.toStringAsFixed(0)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+          String statusText = '';
+          Color statusColor = Colors.grey;
+          if (target > 0 && current >= target) { statusText = '🎯 TARGET HIT!'; statusColor = Colors.green; }
+          else if (sl > 0 && current <= sl) { statusText = '🛑 SL HIT!'; statusColor = Colors.red; }
+          return Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12), border: statusText.isNotEmpty ? Border.all(color: statusColor, width: 2) : null), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+              Text(pl >= 0 ? '+₹${pl.toStringAsFixed(0)}' : '₹${pl.toStringAsFixed(0)}', style: TextStyle(color: pl >= 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold)),
             ]),
-            Text(pl >= 0 ? '+₹${pl.toStringAsFixed(0)}' : '₹${pl.toStringAsFixed(0)}', style: TextStyle(color: pl >= 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 5),
+            Text('$qty units @ ₹${avg.toStringAsFixed(0)} (Live: ₹${current.toStringAsFixed(0)})', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+            if (target > 0 || sl > 0) const SizedBox(height: 8),
+            if (target > 0 || sl > 0) Row(children: [
+              if (target > 0) Container(margin: const EdgeInsets.only(right: 10), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: Colors.green.withOpacity(0.2), borderRadius: BorderRadius.circular(4)), child: Text('T: ₹${target.toStringAsFixed(0)}', style: const TextStyle(color: Colors.green, fontSize: 12))),
+              if (sl > 0) Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: Colors.red.withOpacity(0.2), borderRadius: BorderRadius.circular(4)), child: Text('SL: ₹${sl.toStringAsFixed(0)}', style: const TextStyle(color: Colors.red, fontSize: 12))),
+            ]),
+            if (statusText.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(statusText, style: TextStyle(color: statusColor, fontWeight: FontWeight.bold, fontSize: 14))),
           ]));
         }),
         const SizedBox(height: 20),
@@ -489,18 +512,31 @@ class _HomeScreenState extends State<HomeScreen> {
           ...stocks.where((s) => holdings.containsKey(s['symbol'])).map((s) {
             double qty = holdings[s['symbol']]!['qty']!;
             double avg = holdings[s['symbol']]!['avg']!;
+            double target = holdings[s['symbol']]!['target'] ?? 0;
+            double sl = holdings[s['symbol']]!['sl'] ?? 0;
             double current = s['price'];
             double pl = (current - avg) * qty;
             double rsi = s['rsi'];
             String advice = getHoldAdvice(rsi);
             Color adviceColor = getAdviceColor(rsi);
+            String tslStatus = '';
+            if (target > 0 && current >= target) tslStatus = '🎯 TARGET HIT! Book Profit.';
+            else if (sl > 0 && current <= sl) tslStatus = '🛑 SL HIT! Exit Now.';
             return Container(margin: const EdgeInsets.only(bottom: 15), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12), border: Border.all(color: adviceColor, width: 1)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                 Text(pl >= 0 ? '+₹${pl.toStringAsFixed(0)}' : '₹${pl.toStringAsFixed(0)}', style: TextStyle(color: pl >= 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold)),
               ]),
               const SizedBox(height: 5),
-              Text('$qty units @ ₹${avg.toStringAsFixed(0)} (Current: ₹${current.toStringAsFixed(0)})', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+              Text('$qty units @ ₹${avg.toStringAsFixed(0)} (Live: ₹${current.toStringAsFixed(0)})', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+              if (target > 0 || sl > 0) const SizedBox(height: 8),
+              if (target > 0 || sl > 0) Row(children: [
+                if (target > 0) const Text('Target: ', style: TextStyle(color: Colors.green, fontSize: 12)),
+                if (target > 0) Text('₹${target.toStringAsFixed(0)}  ', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                if (sl > 0) const Text('SL: ', style: TextStyle(color: Colors.red, fontSize: 12)),
+                if (sl > 0) Text('₹${sl.toStringAsFixed(0)}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ]),
+              if (tslStatus.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(tslStatus, style: TextStyle(color: tslStatus.contains('TARGET') ? Colors.green : Colors.red, fontWeight: FontWeight.bold))),
               const SizedBox(height: 10),
               Row(children: [const Icon(Icons.analytics, color: Color(0xFFD4AF37), size: 20), const SizedBox(width: 5), Text('RSI: ${rsi.toStringAsFixed(1)}', style: const TextStyle(color: Colors.grey, fontSize: 12))]),
               const SizedBox(height: 10),

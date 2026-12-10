@@ -304,6 +304,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final TextEditingController qtyController = TextEditingController();
     final TextEditingController targetController = TextEditingController();
     final TextEditingController slController = TextEditingController();
+    final TextEditingController noteController = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -318,6 +319,8 @@ class _HomeScreenState extends State<HomeScreen> {
             TextField(controller: targetController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Target Price (Optional)', hintStyle: TextStyle(color: Colors.green), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.green)))),
             const SizedBox(height: 10),
             TextField(controller: slController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Stop Loss (Optional)', hintStyle: TextStyle(color: Colors.red), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.red)))),
+            const SizedBox(height: 10),
+            TextField(controller: noteController, maxLines: 2, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Trade Reason (Optional)', hintStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))))),
           ]),
         ),
         actions: [
@@ -326,16 +329,17 @@ class _HomeScreenState extends State<HomeScreen> {
             double qty = double.tryParse(qtyController.text) ?? 0;
             double target = double.tryParse(targetController.text) ?? 0;
             double sl = double.tryParse(slController.text) ?? 0;
+            String note = noteController.text.trim();
             if (qty <= 0) { showMsg('Quantity daalo pehle!'); return; }
             Navigator.pop(ctx);
-            executeTrade(stockName, symbol, price, qty, type, target, sl);
+            executeTrade(stockName, symbol, price, qty, type, target, sl, note);
           }, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black), child: const Text('CONFIRM')),
         ],
       ),
     );
   }
 
-  void executeTrade(String stockName, String symbol, double price, double qty, String type, double target, double sl) {
+  void executeTrade(String stockName, String symbol, double price, double qty, String type, double target, double sl, String note) {
     if (!isMarketOpen) { showMotivationPopup(); return; }
     double total = price * qty;
     if (type == 'BUY') {
@@ -347,7 +351,7 @@ class _HomeScreenState extends State<HomeScreen> {
           double newQty = oldQty + qty; double newAvg = (oldQty * oldAvg + qty * price) / newQty;
           holdings[symbol] = {'qty': newQty, 'avg': newAvg, 'target': target, 'sl': sl};
         } else { holdings[symbol] = {'qty': qty, 'avg': price, 'target': target, 'sl': sl}; }
-        trades.add({'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'time': DateTime.now().toString().substring(0, 16)});
+        trades.add({'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'time': DateTime.now().toString().substring(0, 16), 'note': note});
       });
       showMsg('✅ BUY ho gaya! ₹${total.toStringAsFixed(0)} wallet se kata.');
     } else {
@@ -359,7 +363,7 @@ class _HomeScreenState extends State<HomeScreen> {
         virtualBalance += total;
         double newQty = heldQty - qty;
         if (newQty <= 0) holdings.remove(symbol); else holdings[symbol] = {'qty': newQty, 'avg': avgBuy, 'target': target, 'sl': sl};
-        trades.add({'type': 'SELL', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16)});
+        trades.add({'type': 'SELL', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16), 'note': note});
       });
       String pText = profit >= 0 ? '📈 PROFIT +₹${profit.toStringAsFixed(0)}' : '📉 LOSS ₹${profit.toStringAsFixed(0)}';
       showMsg('✅ SELL ho gaya! ₹${total.toStringAsFixed(0)} wallet me aaya. $pText');
@@ -519,7 +523,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // NAYA: PERFORMANCE ANALYTICS WIDGET
   Widget _buildPerformanceAnalytics() {
     List<Map<String, dynamic>> sellTrades = trades.where((t) => t['type'] == 'SELL' && t['profit'] != null).toList();
     int totalSellTrades = sellTrades.length;
@@ -570,6 +573,36 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // NAYA: TRADE JOURNAL WIDGET
+  Widget _buildTradeJournal() {
+    List<Map<String, dynamic>> tradesWithNotes = trades.where((t) => t['note'] != null && (t['note'] as String).isNotEmpty).toList();
+    if (tradesWithNotes.isEmpty) return const SizedBox.shrink();
+    
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('📝 Trade Journal', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 15),
+        ...tradesWithNotes.take(5).map((t) => Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: const Color(0xFF0B0E14), borderRadius: BorderRadius.circular(8)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Text(t['type'] == 'BUY' ? '🟢' : '🔴', style: const TextStyle(fontSize: 16)),
+              const SizedBox(width: 8),
+              Expanded(child: Text('${t['stock']} • ${t['time']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))),
+            ]),
+            const SizedBox(height: 5),
+            Text(t['note'], style: const TextStyle(color: Colors.grey, fontSize: 11, fontStyle: FontStyle.italic)),
+          ]),
+        )),
+      ]),
+    );
+  }
+
   Widget _buildAssistantTab() {
     double totalInvested = 0;
     for (var h in holdings.values) { totalInvested += h['qty']! * h['avg']!; }
@@ -581,10 +614,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const Text("Main tera portfolio analyze karke bataunga ki kya karna chahiye.", style: TextStyle(color: Colors.grey)),
         const SizedBox(height: 20),
         _buildPortfolioChart(),
-        
-        // NAYA: ANALYTICS YAHAN ADD HUA
         if (trades.isNotEmpty) _buildPerformanceAnalytics(),
-
+        _buildTradeJournal(),
         if (holdings.isEmpty)
           Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: const Column(children: [Icon(Icons.shopping_cart, color: Colors.grey, size: 40), SizedBox(height: 10), Text("Portfolio khaali hai!", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)), SizedBox(height: 5), Text("Home tab se kuch stocks kharido taaki main advice de sakun.", style: TextStyle(color: Colors.grey), textAlign: TextAlign.center)]))
         else ...[
@@ -692,6 +723,10 @@ class _HomeScreenState extends State<HomeScreen> {
             Text('${t['type']} • ${t['stock']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             Text('${t['qty']} units × ₹${(t['price'] as double).toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
             Text(t['time'], style: const TextStyle(color: Colors.grey, fontSize: 10)),
+            if (t['note'] != null && (t['note'] as String).isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text('📝 ${t['note']}', style: const TextStyle(color: Colors.grey, fontSize: 11, fontStyle: FontStyle.italic)),
+            ],
           ])),
           Text('₹${(t['total'] as double).toStringAsFixed(0)}', style: TextStyle(color: isBuy ? Colors.red : Colors.green, fontWeight: FontWeight.bold)),
         ]),

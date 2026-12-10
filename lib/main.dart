@@ -70,9 +70,7 @@ class _BlinkBoxState extends State<BlinkBox> with SingleTickerProviderStateMixin
   }
 }
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await initNotifications();
+void main() {
   runApp(const ShareSaferApp());
 }
 

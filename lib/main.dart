@@ -1,23 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 void main() => runApp(const ShareSaferApp());
 
 class CandleData {
-  final double x;
-  final double open;
-  final double close;
-  final double high;
-  final double low;
+  final double x, open, close, high, low;
   CandleData({required this.x, required this.open, required this.close, required this.high, required this.low});
 }
 
 class _CandlePainter extends CustomPainter {
   final List<CandleData> data;
-  final double minPrice;
-  final double range;
+  final double minPrice, range;
   _CandlePainter(this.data, this.minPrice, this.range);
   @override
   void paint(Canvas canvas, Size size) {
@@ -41,6 +37,31 @@ class _CandlePainter extends CustomPainter {
       Paint bodyPaint = Paint()..color = color;
       canvas.drawRect(Rect.fromLTWH(x - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight), bodyPaint);
     }
+  }
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+}
+
+// NAYA: PIE CHART PAINTER
+class _PieChartPainter extends CustomPainter {
+  final List<double> percentages;
+  final List<Color> colors;
+  _PieChartPainter(this.percentages, this.colors);
+  @override
+  void paint(Canvas canvas, Size size) {
+    double total = percentages.fold(0, (a, b) => a + b);
+    if (total == 0) return;
+    double startAngle = -math.pi / 2;
+    Rect rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    for (int i = 0; i < percentages.length; i++) {
+      double sweepAngle = (percentages[i] / total) * 2 * math.pi;
+      Paint paint = Paint()..color = colors[i]..style = PaintingStyle.fill;
+      canvas.drawArc(rect, startAngle, sweepAngle, true, paint);
+      startAngle += sweepAngle;
+    }
+    // Center hole for Donut chart look
+    Paint centerPaint = Paint()..color = const Color(0xFF0B0E14);
+    canvas.drawCircle(Offset(size.width / 2, size.height / 2), size.width * 0.5, centerPaint);
   }
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
@@ -115,10 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
+  void dispose() { _timer?.cancel(); super.dispose(); }
 
   Color getSignalColor(String signal) {
     if (signal.contains('BUY')) return Colors.green;
@@ -150,13 +168,9 @@ class _HomeScreenState extends State<HomeScreen> {
     } else {
       setState(() {
         isMarketOpen = false;
-        if (day == 6 || day == 7) {
-          marketStatus = 'Weekend - Market Band 🔴';
-        } else if (totalMinutes < openMinutes) {
-          marketStatus = 'Abhi Khula Nahi (9:15 AM) 🔴';
-        } else {
-          marketStatus = 'Band Ho Gaya (3:30 PM) 🔴';
-        }
+        if (day == 6 || day == 7) marketStatus = 'Weekend - Market Band 🔴';
+        else if (totalMinutes < openMinutes) marketStatus = 'Abhi Khula Nahi (9:15 AM) 🔴';
+        else marketStatus = 'Band Ho Gaya (3:30 PM) 🔴';
       });
     }
   }
@@ -190,16 +204,10 @@ class _HomeScreenState extends State<HomeScreen> {
             }
           }
           setState(() {
-            stock['price'] = price;
-            stock['rsi'] = rsi;
-            stock['volume'] = currentVolume;
-            stock['signal'] = signal;
-            stock['candles'] = candles;
+            stock['price'] = price; stock['rsi'] = rsi; stock['volume'] = currentVolume; stock['signal'] = signal; stock['candles'] = candles;
           });
         }
-      } catch (e) {
-        setState(() => stock['signal'] = 'Error ❌');
-      }
+      } catch (e) { setState(() => stock['signal'] = 'Error ❌'); }
     }
   }
 
@@ -307,11 +315,11 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Live Price: ₹${price.toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey)),
             const SizedBox(height: 15),
-            TextField(controller: qtyController, keyboardType: TextInputType.number, autofocus: true, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Quantity (kitne units?)', hintStyle: const TextStyle(color: Colors.grey), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))))),
+            TextField(controller: qtyController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Quantity (Units)', hintStyle: TextStyle(color: Colors.grey), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFD4AF37))))),
             const SizedBox(height: 10),
-            TextField(controller: targetController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Target Price (Optional)', hintStyle: const TextStyle(color: Colors.green), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.green)))),
+            TextField(controller: targetController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Target Price (Optional)', hintStyle: TextStyle(color: Colors.green), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.green)))),
             const SizedBox(height: 10),
-            TextField(controller: slController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: 'Stop Loss (Optional)', hintStyle: const TextStyle(color: Colors.red), enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.red)))),
+            TextField(controller: slController, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Stop Loss (Optional)', hintStyle: TextStyle(color: Colors.red), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.red)))),
           ]),
         ),
         actions: [
@@ -337,14 +345,10 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         virtualBalance -= total;
         if (holdings.containsKey(symbol)) {
-          double oldQty = holdings[symbol]!['qty']!;
-          double oldAvg = holdings[symbol]!['avg']!;
-          double newQty = oldQty + qty;
-          double newAvg = (oldQty * oldAvg + qty * price) / newQty;
+          double oldQty = holdings[symbol]!['qty']!; double oldAvg = holdings[symbol]!['avg']!;
+          double newQty = oldQty + qty; double newAvg = (oldQty * oldAvg + qty * price) / newQty;
           holdings[symbol] = {'qty': newQty, 'avg': newAvg, 'target': target, 'sl': sl};
-        } else {
-          holdings[symbol] = {'qty': qty, 'avg': price, 'target': target, 'sl': sl};
-        }
+        } else { holdings[symbol] = {'qty': qty, 'avg': price, 'target': target, 'sl': sl}; }
         trades.add({'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'time': DateTime.now().toString().substring(0, 16)});
       });
       showMsg('✅ BUY ho gaya! ₹${total.toStringAsFixed(0)} wallet se kata.');
@@ -485,6 +489,50 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
+  // NAYA: PIE CHART WIDGET
+  Widget _buildPortfolioChart() {
+    double totalValue = virtualBalance + holdingsValue;
+    if (totalValue == 0) return const SizedBox.shrink();
+    
+    List<double> percentages = [virtualBalance];
+    List<String> labels = ['Cash'];
+    List<Color> colors = [const Color(0xFFD4AF37)]; // Gold for Cash
+    
+    for (var s in stocks) {
+      if (holdings.containsKey(s['symbol'])) {
+        double val = holdings[s['symbol']]!['qty']! * s['price'];
+        percentages.add(val);
+        labels.add(s['name']);
+        colors.add(Colors.primaries[labels.length % Colors.primaries.length]);
+      }
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15)),
+      child: Column(children: [
+        const Text('Portfolio Allocation', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 15),
+        SizedBox(
+          height: 150,
+          width: 150,
+          child: CustomPaint(painter: _PieChartPainter(percentages, colors)),
+        ),
+        const SizedBox(height: 15),
+        Wrap(
+          spacing: 10,
+          runSpacing: 5,
+          children: List.generate(labels.length, (i) => Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 10, height: 10, decoration: BoxDecoration(color: colors[i], shape: BoxShape.circle)),
+            const SizedBox(width: 5),
+            Text('${labels[i]} (${((percentages[i] / totalValue) * 100).toStringAsFixed(0)}%)', style: const TextStyle(color: Colors.grey, fontSize: 10)),
+          ])),
+        ),
+      ]),
+    );
+  }
+
   Widget _buildAssistantTab() {
     double totalInvested = 0;
     for (var h in holdings.values) { totalInvested += h['qty']! * h['avg']!; }
@@ -495,6 +543,10 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 10),
         const Text("Main tera portfolio analyze karke bataunga ki kya karna chahiye.", style: TextStyle(color: Colors.grey)),
         const SizedBox(height: 20),
+        
+        // NAYA: PIE CHART YAHAN ADD HUA
+        _buildPortfolioChart(),
+
         if (holdings.isEmpty)
           Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: const Column(children: [Icon(Icons.shopping_cart, color: Colors.grey, size: 40), SizedBox(height: 10), Text("Portfolio khaali hai!", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)), SizedBox(height: 5), Text("Home tab se kuch stocks kharido taaki main advice de sakun.", style: TextStyle(color: Colors.grey), textAlign: TextAlign.center)]))
         else ...[

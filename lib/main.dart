@@ -8,13 +8,21 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 final FlutterLocalNotificationsPlugin notifPlugin = FlutterLocalNotificationsPlugin();
 
 Future<void> initNotifications() async {
-  const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-  const InitializationSettings settings = InitializationSettings(android: androidSettings);
-  await notifPlugin.initialize(settings);
+  try {
+    const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const InitializationSettings settings = InitializationSettings(android: androidSettings);
+    await notifPlugin.initialize(settings);
+  } catch (e) {
+    debugPrint('Notification init failed: $e');
+  }
 }
 
 Future<void> requestPermission() async {
-  await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+  try {
+    await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+  } catch (e) {
+    debugPrint('Permission request failed: $e');
+  }
 }
 
 Future<void> sendNotif(String title, String body, int id) async {
@@ -27,7 +35,11 @@ Future<void> sendNotif(String title, String body, int id) async {
     enableVibration: true,
     playSound: true,
   );
-  await notifPlugin.show(id, title, body, NotificationDetails(android: details));
+  try {
+    await notifPlugin.show(id, title, body, NotificationDetails(android: details));
+  } catch (e) {
+    debugPrint('Notification failed: $e');
+  }
 }
 
 class BlinkBox extends StatefulWidget {
@@ -67,10 +79,11 @@ class _BlinkBoxState extends State<BlinkBox> with SingleTickerProviderStateMixin
   }
 }
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await initNotifications();
+  FlutterError.onError = (details) => debugPrint('FlutterError: ${details.exception}');
   runApp(const ShareSaferApp());
+  initNotifications();
 }
 
 class CandleData {
@@ -115,7 +128,7 @@ class _PieChartPainter extends CustomPainter {
   _PieChartPainter(this.percentages, this.colors);
   @override
   void paint(Canvas canvas, Size size) {
-    double total = percentages.fold(0, (a, b) => a + b);
+    double total = percentages.fold<double>(0, (a, b) => a + b);
     if (total == 0) return;
     double startAngle = -math.pi / 2;
     Rect rect = Rect.fromLTWH(0, 0, size.width, size.height);
@@ -126,7 +139,7 @@ class _PieChartPainter extends CustomPainter {
       startAngle += sweepAngle;
     }
     Paint centerPaint = Paint()..color = const Color(0xFF0B0E14);
-    canvas.drawCircle(Offset(size.width / 2, size.height / 2), size.width * 0.5, centerPaint);
+    canvas.drawCircle(Offset(size.width / 2, size.height / 2), size.width * 0.28, centerPaint);
   }
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
@@ -157,7 +170,38 @@ class ShareSaferApp extends StatelessWidget {
       title: 'Share Safer AI',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(scaffoldBackgroundColor: const Color(0xFF0B0E14), useMaterial3: true),
-      home: const HomeScreen(),
+      home: const SplashScreen(),
+    );
+  }
+}
+
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B0E14),
+      body: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.asset('assets/icon.png', width: 120, height: 120, errorBuilder: (c, e, st) => const Icon(Icons.trending_up, color: Color(0xFFD4AF37), size: 100))),
+          const SizedBox(height: 20),
+          const Text('SHARE SAFER AI', style: TextStyle(color: Color(0xFFD4AF37), fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2)),
+        ]),
+      ),
     );
   }
 }
@@ -213,6 +257,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() { _timer?.cancel(); super.dispose(); }
 
+  void _safeSetState(VoidCallback fn) { if (mounted) setState(fn); }
+
   void checkAlerts() {
     for (var s in stocks) {
       String sym = s['symbol'];
@@ -263,6 +309,12 @@ class _HomeScreenState extends State<HomeScreen> {
     String command = '';
     Color commandColor = Colors.grey;
     String reason = '';
+    if (price <= 0) {
+      stock['command'] = '⏳ Loading...';
+      stock['commandColor'] = Colors.grey;
+      stock['commandReason'] = '';
+      return;
+    }
     if (rsi < 30 && price > ma20 && backtestScore >= 70) {
       command = '🟢 STRONG BUY NOW!';
       commandColor = Colors.green;
@@ -351,6 +403,7 @@ class _HomeScreenState extends State<HomeScreen> {
     int openMinutes = 9 * 60 + 15;
     int closeMinutes = 15 * 60 + 30;
     bool wasOpen = isMarketOpen;
+    if (!mounted) return;
     if (day >= 1 && day <= 5 && totalMinutes >= openMinutes && totalMinutes <= closeMinutes) {
       setState(() { isMarketOpen = true; marketStatus = 'Market Open 🟢'; });
       if (!wasOpen && !_marketOpenNotified && _notifReady) {
@@ -368,37 +421,50 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  bool _fetching = false;
+
   Future<void> fetchMarketData() async {
-    for (var stock in stocks) {
-      try {
-        final url = Uri.parse('https://query1.finance.yahoo.com/v8/finance/chart/${stock['symbol']}?interval=1d&range=3mo');
-        final response = await http.get(url, headers: {'User-Agent': 'Mozilla/5.0'});
-        if (response.statusCode == 200) {
+    if (_fetching) return;
+    _fetching = true;
+    try {
+      for (var stock in stocks) {
+        if (!mounted) return;
+        try {
+          final url = Uri.parse('https://query1.finance.yahoo.com/v8/finance/chart/${Uri.encodeComponent(stock['symbol'])}?interval=1d&range=3mo');
+          final response = await http.get(url, headers: {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 15));
+          if (response.statusCode != 200) {
+            if (stock['price'] == 0.0) _safeSetState(() => stock['signal'] = 'Error ❌');
+            continue;
+          }
           final data = json.decode(response.body);
           final result = data['chart']['result'][0];
-          double price = result['meta']['regularMarketPrice'].toDouble();
-          List<dynamic> closes = result['indicators']['quote'][0]['close'];
-          List<dynamic> opens = result['indicators']['quote'][0]['open'];
-          List<dynamic> highs = result['indicators']['quote'][0]['high'];
-          List<dynamic> lows = result['indicators']['quote'][0]['low'];
-          List<dynamic> volumes = result['indicators']['quote'][0]['volume'];
-          List<double> validCloses = closes.whereType<double>().toList();
-          double rsi = calculateRSI(validCloses, 14);
-          double ma20 = calculateMA20(validCloses);
-          int backtestScore = calculateBacktestScore(validCloses, validCloses);
-          int currentVolume = volumes.lastWhere((v) => v != null, orElse: () => 0) ?? 0;
+          final quote = result['indicators']['quote'][0];
+          final double price = (result['meta']['regularMarketPrice'] as num).toDouble();
+          final List<dynamic> closes = quote['close'] ?? [];
+          final List<dynamic> opens = quote['open'] ?? [];
+          final List<dynamic> highs = quote['high'] ?? [];
+          final List<dynamic> lows = quote['low'] ?? [];
+          final List<dynamic> volumes = quote['volume'] ?? [];
+          final List<double> validCloses = closes.whereType<num>().map((e) => e.toDouble()).toList();
+          final double rsi = calculateRSI(validCloses, 14);
+          final double ma20 = calculateMA20(validCloses);
+          final int backtestScore = calculateBacktestScore(validCloses, validCloses);
+          int currentVolume = 0;
+          for (int i = volumes.length - 1; i >= 0; i--) {
+            if (volumes[i] is num) { currentVolume = (volumes[i] as num).toInt(); break; }
+          }
           String signal = 'HOLD 🟡';
           if (rsi < 30) signal = 'STRONG BUY 🟢';
           if (rsi > 70) signal = 'STRONG SELL 🔴';
-          List<CandleData> candles = [];
-          int len = closes.length;
-          int start = len > 30 ? len - 30 : 0;
+          final List<CandleData> candles = [];
+          final int len = closes.length;
+          final int start = len > 30 ? len - 30 : 0;
           for (int i = start; i < len; i++) {
-            if (closes[i] != null && opens[i] != null && highs[i] != null && lows[i] != null) {
+            if (closes[i] is num && opens[i] is num && highs[i] is num && lows[i] is num) {
               candles.add(CandleData(x: (i - start).toDouble(), open: (opens[i] as num).toDouble(), close: (closes[i] as num).toDouble(), high: (highs[i] as num).toDouble(), low: (lows[i] as num).toDouble()));
             }
           }
-          setState(() {
+          _safeSetState(() {
             stock['price'] = price;
             stock['rsi'] = rsi;
             stock['ma20'] = ma20;
@@ -408,8 +474,13 @@ class _HomeScreenState extends State<HomeScreen> {
             stock['backtestScore'] = backtestScore;
             generateCommand(stock);
           });
+        } catch (e) {
+          debugPrint('Fetch error ${stock['symbol']}: $e');
+          if (stock['price'] == 0.0) _safeSetState(() => stock['signal'] = 'Error ❌');
         }
-      } catch (e) { setState(() => stock['signal'] = 'Error ❌'); }
+      }
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -474,7 +545,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ? const Center(child: Text("Kuch hold nahi kar rahe", style: TextStyle(color: Colors.grey)))
                     : ListView(
                         children: holdings.keys.map((sym) {
-                          Map<String, dynamic>? stock = stocks.firstWhere((s) => s['symbol'] == sym, orElse: () => {});
+                          Map<String, dynamic> stock = stocks.firstWhere((s) => s['symbol'] == sym, orElse: () => <String, dynamic>{});
                           if (stock.isEmpty) return const SizedBox.shrink();
                           double qty = holdings[sym]!['qty']!;
                           double avg = holdings[sym]!['avg']!;
@@ -599,6 +670,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void quickBuy(String stockName, String symbol, double price) {
     if (!isMarketOpen) { showMotivationPopup(); return; }
+    if (price <= 0) { showMsg('Price abhi load nahi hua, thoda wait karo.'); return; }
     double qty = 1;
     double total = price * qty;
     if (total > virtualBalance) { showMsg('Wallet me ₹${total.toStringAsFixed(0)} nahi hai!'); return; }
@@ -618,6 +690,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void quickSell(String stockName, String symbol, double price) {
     if (!isMarketOpen) { showMotivationPopup(); return; }
+    if (price <= 0) { showMsg('Price abhi load nahi hua, thoda wait karo.'); return; }
     double heldQty = holdings[symbol]?['qty'] ?? 0;
     if (heldQty <= 0) { showMsg('⚠️ Tumhare paas $stockName nahi hai!'); return; }
     double avgBuy = holdings[symbol]!['avg']!;
@@ -635,6 +708,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void showTradeDialog(String stockName, String symbol, double price, String type) {
     if (!isMarketOpen) { showMotivationPopup(); return; }
+    if (price <= 0) { showMsg('Price abhi load nahi hua, thoda wait karo.'); return; }
     final TextEditingController qtyController = TextEditingController();
     final TextEditingController targetController = TextEditingController();
     final TextEditingController slController = TextEditingController();
@@ -685,7 +759,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (holdings.containsKey(symbol)) {
           double oldQty = holdings[symbol]!['qty']!; double oldAvg = holdings[symbol]!['avg']!;
           double newQty = oldQty + qty; double newAvg = (oldQty * oldAvg + qty * price) / newQty;
-          holdings[symbol] = {'qty': newQty, 'avg': newAvg, 'target': target, 'sl': sl};
+          holdings[symbol] = {'qty': newQty, 'avg': newAvg, 'target': target > 0 ? target : (holdings[symbol]!['target'] ?? 0), 'sl': sl > 0 ? sl : (holdings[symbol]!['sl'] ?? 0)};
         } else { holdings[symbol] = {'qty': qty, 'avg': price, 'target': target, 'sl': sl}; }
         trades.add({'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'time': DateTime.now().toString().substring(0, 16), 'note': note});
       });
@@ -699,7 +773,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         virtualBalance += total;
         double newQty = heldQty - qty;
-        if (newQty <= 0) holdings.remove(symbol); else holdings[symbol] = {'qty': newQty, 'avg': avgBuy, 'target': target, 'sl': sl};
+        if (newQty <= 0) { holdings.remove(symbol); } else { holdings[symbol] = {'qty': newQty, 'avg': avgBuy, 'target': target > 0 ? target : (holdings[symbol]!['target'] ?? 0), 'sl': sl > 0 ? sl : (holdings[symbol]!['sl'] ?? 0)}; }
         trades.add({'type': 'SELL', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16), 'note': note});
       });
       String pText = profit >= 0 ? '📈 PROFIT +₹${profit.toStringAsFixed(0)}' : '📉 LOSS ₹${profit.toStringAsFixed(0)}';
@@ -708,7 +782,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void showMsg(String text) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text))); }
+  void showMsg(String text) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text))); }
 
   @override
   Widget build(BuildContext context) {
@@ -866,7 +940,7 @@ class _HomeScreenState extends State<HomeScreen> {
     int totalSellTrades = sellTrades.length;
     int winningTrades = sellTrades.where((t) => (t['profit'] as double) > 0).length;
     double winRate = totalSellTrades > 0 ? (winningTrades / totalSellTrades) * 100 : 0;
-    double totalProfit = sellTrades.fold(0, (sum, t) => sum + (t['profit'] as double));
+    double totalProfit = sellTrades.fold<double>(0, (sum, t) => sum + (t['profit'] as double));
     double avgProfit = totalSellTrades > 0 ? totalProfit / totalSellTrades : 0;
     double bestTrade = sellTrades.isEmpty ? 0 : sellTrades.map((t) => t['profit'] as double).reduce((a, b) => a > b ? a : b);
     double worstTrade = sellTrades.isEmpty ? 0 : sellTrades.map((t) => t['profit'] as double).reduce((a, b) => a < b ? a : b);

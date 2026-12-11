@@ -27,7 +27,6 @@ Future<void> sendNotif(String title, String body, int id) async {
   await notifPlugin.show(id, title, body, NotificationDetails(android: details));
 }
 
-// NAYA: Blink sirf buttons ke liye
 class BlinkBox extends StatefulWidget {
   final Widget child;
   final bool shouldBlink;
@@ -196,7 +195,6 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     sessionStartTime = DateTime.now();
     randomMotivation = motivationalMessages[DateTime.now().millisecondsSinceEpoch % motivationalMessages.length];
-    // NAYA: Notification background me initialize
     initNotifications().then((_) => _notifReady = true);
     checkMarketStatus();
     fetchMarketData();
@@ -320,11 +318,22 @@ class _HomeScreenState extends State<HomeScreen> {
     return sum / 20;
   }
 
-  String getHoldTime(double rsi) {
-    if (rsi < 30) return "5-7 din hold karo (Sasta hai)";
-    if (rsi < 50) return "3-4 din hold karo (Stable)";
-    if (rsi < 70) return "1-2 din hold karo (Trend accha)";
-    return "ABHI SELL KARO (Mehenga ho gaya)";
+  // ✅ NAYA FIX: Command ke basis pe advice — RSI ke basis pe nahi
+  String getActionAdvice(String command, double rsi, bool isHolding) {
+    if (command.contains('SELL')) {
+      if (isHolding) return "🔴 ABHI SELL KARO";
+      return "⚪ Tumhare paas nahi hai - ignore karo";
+    } else if (command.contains('BUY')) {
+      if (isHolding) return "🟢 Pehle SELL karo";
+      return "🟢 Abhi BUY karo";
+    } else {
+      // HOLD command
+      if (!isHolding) return "⚪ Abhi mat kharid - wait kar";
+      if (rsi < 30) return "5-7 din hold karo (Sasta hai)";
+      if (rsi < 50) return "3-4 din hold karo (Stable)";
+      if (rsi < 70) return "1-2 din hold karo (Trend accha)";
+      return "🔴 ABHI SELL KARO";
+    }
   }
 
   Color getAdviceColor(double rsi) {
@@ -926,6 +935,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // ✅ FIX: Hold section me bhi command-based advice
   Widget _buildHoldSection() {
     List<Map<String, dynamic>> holdingStocks = stocks.where((s) => holdings.containsKey(s['symbol'])).toList();
     if (holdingStocks.isEmpty) return const SizedBox.shrink();
@@ -937,18 +947,19 @@ class _HomeScreenState extends State<HomeScreen> {
         const Text("⏱️ Hold Time Guide (Sirf Tumhare Stocks)", style: TextStyle(color: Color(0xFFD4AF37), fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         ...holdingStocks.map((s) {
+          String command = s['command'] ?? '🟡 HOLD';
           double rsi = s['rsi'] ?? 50;
-          String holdTime = getHoldTime(rsi);
-          Color holdColor = getAdviceColor(rsi);
+          String advice = getActionAdvice(command, rsi, true); // true = holding
+          Color adviceColor = command.contains('SELL') ? Colors.red : command.contains('BUY') ? Colors.green : Colors.orange;
           return Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: holdColor.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: adviceColor.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
             child: Row(children: [
-              Icon(holdColor == Colors.red ? Icons.warning : Icons.access_time, color: holdColor, size: 20),
+              Icon(adviceColor == Colors.red ? Icons.warning : Icons.access_time, color: adviceColor, size: 20),
               const SizedBox(width: 10),
               Expanded(child: Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-              Expanded(child: Text(holdTime, style: TextStyle(color: holdColor, fontWeight: FontWeight.bold, fontSize: 12), textAlign: TextAlign.right)),
+              Expanded(child: Text(advice, style: TextStyle(color: adviceColor, fontWeight: FontWeight.bold, fontSize: 12), textAlign: TextAlign.right)),
             ]),
           );
         }),
@@ -956,7 +967,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // NAYA: Assistant Tab - SIRF BUTTONS BLINK KARENGE
+  // ✅ FIX: Assistant tab me command-based advice
   Widget _buildAssistantTab() {
     double totalInvested = 0;
     for (var h in holdings.values) { totalInvested += h['qty']! * h['avg']!; }
@@ -1009,9 +1020,8 @@ class _HomeScreenState extends State<HomeScreen> {
           bool isHolding = holdings.containsKey(s['symbol']);
           bool isSell = command.contains('SELL');
           bool isBuy = command.contains('BUY');
-          // NAYA FIX: Hold time sirf holdings pe, warna "wait"
-          String holdTime = isHolding ? getHoldTime(s['rsi'] ?? 50) : "Abhi mat kharid - wait kar";
-          Color holdColor = isHolding ? commandColor : Colors.grey;
+          // ✅ FIX: Command-based advice
+          String holdTime = getActionAdvice(command, s['rsi'] ?? 50, isHolding);
 
           return Container(
             margin: const EdgeInsets.only(bottom: 15),
@@ -1028,7 +1038,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 5),
                 Text(reason, style: const TextStyle(color: Colors.white, fontSize: 12)),
                 const SizedBox(height: 5),
-                Text('⏱️ $holdTime', style: TextStyle(color: holdColor, fontSize: 12, fontWeight: FontWeight.bold)),
+                Text('⏱️ $holdTime', style: TextStyle(color: commandColor, fontSize: 12, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 5),
                 Row(children: [
                   const Text('RSI: ', style: TextStyle(color: Colors.grey, fontSize: 11)),
@@ -1144,7 +1154,6 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  // NAYA: Settings me Test Notification button
   Widget _buildSettingsTab() {
     return SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),

@@ -1163,16 +1163,18 @@ class _HomeScreenState extends State<HomeScreen> {
       _settingTile(Icons.notifications, 'Notifications', 'ON — Phone pe alert aayega 🔔'),
       _settingTile(Icons.shield, 'Safety', 'No real-money trading'),
       const SizedBox(height: 10),
-      SizedBox(width: double.infinity, child: OutlinedButton.icon(
-        onPressed: () async {
-          bool? enabled = await notifPlugin.areNotificationsEnabled();
-          sendNotif('🔔 Test Notification', 'Enabled: $enabled ✅', 7777);
-          showMsg('Notification enabled: $enabled');
-        },
-        icon: const Icon(Icons.notifications_active, color: Color(0xFFD4AF37)),
-        label: const Text('🔔 Test Notification', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
-        style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFD4AF37)), padding: const EdgeInsets.all(15)),
-      )),
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: () {
+            sendNotif('🔔 Test Notification', 'Agar ye dikh raha hai toh notification KAAM KAR RAHA hai! ✅', 7777);
+            showMsg('Test notification bhej diya — phone check karo! 🔔');
+          },
+          icon: const Icon(Icons.notifications_active, color: Color(0xFFD4AF37)),
+          label: const Text('🔔 Test Notification', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
+          style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFD4AF37)), padding: const EdgeInsets.all(15)),
+        ),
+      ),
       const SizedBox(height: 15),
       const Text('Trading Mode', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),

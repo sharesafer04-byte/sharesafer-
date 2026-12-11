@@ -11,6 +11,9 @@ Future<void> initNotifications() async {
   const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
   const InitializationSettings settings = InitializationSettings(android: androidSettings);
   await notifPlugin.initialize(settings);
+}
+
+Future<void> requestPermission() async {
   await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
 }
 
@@ -64,8 +67,9 @@ class _BlinkBoxState extends State<BlinkBox> with SingleTickerProviderStateMixin
   }
 }
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initNotifications();
   runApp(const ShareSaferApp());
 }
 
@@ -195,7 +199,8 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     sessionStartTime = DateTime.now();
     randomMotivation = motivationalMessages[DateTime.now().millisecondsSinceEpoch % motivationalMessages.length];
-    initNotifications().then((_) => _notifReady = true);
+    _notifReady = true;
+    requestPermission();
     checkMarketStatus();
     fetchMarketData();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -318,7 +323,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return sum / 20;
   }
 
-  // ✅ NAYA FIX: Command ke basis pe advice — RSI ke basis pe nahi
   String getActionAdvice(String command, double rsi, bool isHolding) {
     if (command.contains('SELL')) {
       if (isHolding) return "🔴 ABHI SELL KARO";
@@ -327,7 +331,6 @@ class _HomeScreenState extends State<HomeScreen> {
       if (isHolding) return "🟢 Pehle SELL karo";
       return "🟢 Abhi BUY karo";
     } else {
-      // HOLD command
       if (!isHolding) return "⚪ Abhi mat kharid - wait kar";
       if (rsi < 30) return "5-7 din hold karo (Sasta hai)";
       if (rsi < 50) return "3-4 din hold karo (Stable)";
@@ -935,7 +938,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ✅ FIX: Hold section me bhi command-based advice
   Widget _buildHoldSection() {
     List<Map<String, dynamic>> holdingStocks = stocks.where((s) => holdings.containsKey(s['symbol'])).toList();
     if (holdingStocks.isEmpty) return const SizedBox.shrink();
@@ -949,7 +951,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ...holdingStocks.map((s) {
           String command = s['command'] ?? '🟡 HOLD';
           double rsi = s['rsi'] ?? 50;
-          String advice = getActionAdvice(command, rsi, true); // true = holding
+          String advice = getActionAdvice(command, rsi, true);
           Color adviceColor = command.contains('SELL') ? Colors.red : command.contains('BUY') ? Colors.green : Colors.orange;
           return Container(
             margin: const EdgeInsets.only(bottom: 8),
@@ -967,7 +969,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ✅ FIX: Assistant tab me command-based advice
   Widget _buildAssistantTab() {
     double totalInvested = 0;
     for (var h in holdings.values) { totalInvested += h['qty']! * h['avg']!; }
@@ -1020,7 +1021,6 @@ class _HomeScreenState extends State<HomeScreen> {
           bool isHolding = holdings.containsKey(s['symbol']);
           bool isSell = command.contains('SELL');
           bool isBuy = command.contains('BUY');
-          // ✅ FIX: Command-based advice
           String holdTime = getActionAdvice(command, s['rsi'] ?? 50, isHolding);
 
           return Container(
@@ -1164,9 +1164,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _settingTile(Icons.shield, 'Safety', 'No real-money trading'),
       const SizedBox(height: 10),
       SizedBox(width: double.infinity, child: OutlinedButton.icon(
-        onPressed: () {
-          sendNotif('🔔 Test Notification', 'Agar ye dikh raha hai toh notification KAAM KAR RAHA hai! ✅', 7777);
-          showMsg('Test notification bhej diya — phone check karo! 🔔');
+        onPressed: () async {
+          bool? enabled = await notifPlugin.areNotificationsEnabled();
+          sendNotif('🔔 Test Notification', 'Enabled: $enabled ✅', 7777);
+          showMsg('Notification enabled: $enabled');
         },
         icon: const Icon(Icons.notifications_active, color: Color(0xFFD4AF37)),
         label: const Text('🔔 Test Notification', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),

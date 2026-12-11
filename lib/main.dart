@@ -27,7 +27,7 @@ Future<void> sendNotif(String title, String body, int id) async {
   await notifPlugin.show(id, title, body, NotificationDetails(android: details));
 }
 
-// NAYA: Blink with full box animation
+// NAYA: Blink sirf buttons ke liye
 class BlinkBox extends StatefulWidget {
   final Widget child;
   final bool shouldBlink;
@@ -66,6 +66,7 @@ class _BlinkBoxState extends State<BlinkBox> with SingleTickerProviderStateMixin
 }
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const ShareSaferApp());
 }
 
@@ -188,13 +189,15 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _marketOpenNotified = false;
   final Map<String, bool> _targetNotified = {};
   final Map<String, bool> _slNotified = {};
+  bool _notifReady = false;
 
   @override
   void initState() {
     super.initState();
     sessionStartTime = DateTime.now();
     randomMotivation = motivationalMessages[DateTime.now().millisecondsSinceEpoch % motivationalMessages.length];
-    initNotifications();
+    // NAYA: Notification background me initialize
+    initNotifications().then((_) => _notifReady = true);
     checkMarketStatus();
     fetchMarketData();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -279,7 +282,7 @@ class _HomeScreenState extends State<HomeScreen> {
       reason = 'Wait for clear signal';
     }
     String prev = stock['prevCommand'] ?? '';
-    if (prev.isNotEmpty && prev != command) {
+    if (prev.isNotEmpty && prev != command && _notifReady) {
       sendNotif('🤖 AI Update: ${stock['name']}', 'Naya command: $command\n$reason', 3000 + stocks.indexOf(stock));
     }
     stock['command'] = command;
@@ -324,13 +327,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return "ABHI SELL KARO (Mehenga ho gaya)";
   }
 
-  String getHoldAdvice(double rsi) {
-    if (rsi < 30) return "Stock sasta hai (Oversold). 5-7 din hold karo, accha profit dega!";
-    if (rsi < 50) return "Stock stable hai. 3-4 din hold karo.";
-    if (rsi < 70) return "Trend accha hai. 1-2 din aur hold kar sakte ho.";
-    return "Stock bahut mehenga ho gaya (Overbought). ABHI SELL KAR DO!";
-  }
-
   Color getAdviceColor(double rsi) {
     if (rsi > 70) return Colors.red;
     return Colors.green;
@@ -345,7 +341,7 @@ class _HomeScreenState extends State<HomeScreen> {
     bool wasOpen = isMarketOpen;
     if (day >= 1 && day <= 5 && totalMinutes >= openMinutes && totalMinutes <= closeMinutes) {
       setState(() { isMarketOpen = true; marketStatus = 'Market Open 🟢'; });
-      if (!wasOpen && !_marketOpenNotified) {
+      if (!wasOpen && !_marketOpenNotified && _notifReady) {
         _marketOpenNotified = true;
         sendNotif('📊 Market Khul Gaya!', 'Abhi trading shuru karo. AI commands check karo.', 9999);
       }
@@ -431,7 +427,6 @@ class _HomeScreenState extends State<HomeScreen> {
   double get totalPL => virtualBalance + holdingsValue - startingBalance;
   double get todayPL => virtualBalance + holdingsValue - sessionStartBalance;
 
-  // NAYA: Portfolio Detail Screen
   void _showPortfolioDetail() {
     showModalBottomSheet(
       context: context,
@@ -931,7 +926,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // NAYA: Hold Time Section
   Widget _buildHoldSection() {
     List<Map<String, dynamic>> holdingStocks = stocks.where((s) => holdings.containsKey(s['symbol'])).toList();
     if (holdingStocks.isEmpty) return const SizedBox.shrink();
@@ -940,7 +934,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFFD4AF37))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text("⏱️ Hold Time Guide", style: TextStyle(color: Color(0xFFD4AF37), fontSize: 16, fontWeight: FontWeight.bold)),
+        const Text("⏱️ Hold Time Guide (Sirf Tumhare Stocks)", style: TextStyle(color: Color(0xFFD4AF37), fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         ...holdingStocks.map((s) {
           double rsi = s['rsi'] ?? 50;
@@ -962,6 +956,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // NAYA: Assistant Tab - SIRF BUTTONS BLINK KARENGE
   Widget _buildAssistantTab() {
     double totalInvested = 0;
     for (var h in holdings.values) { totalInvested += h['qty']! * h['avg']!; }
@@ -978,8 +973,6 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(child: Text('Mode: ${getModeName()} | SL: 0.3% | Auto Safety ON', style: const TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold))),
         ])),
         const SizedBox(height: 20),
-        
-        // NAYA: Portfolio Touch Box
         GestureDetector(
           onTap: _showPortfolioDetail,
           child: Container(
@@ -998,18 +991,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        
         _buildPortfolioChart(),
         if (trades.isNotEmpty) _buildPerformanceAnalytics(),
         _buildTradeJournal(),
-        
-        // NAYA: Hold Section
         _buildHoldSection(),
-        
         const SizedBox(height: 20),
         const Text("🤖 AI Commands (One-Click Trade)", style: TextStyle(color: Color(0xFFD4AF37), fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 5),
-        const Text("SELL command chamkega — turant samajh jao bechna hai!", style: TextStyle(color: Colors.grey, fontSize: 12)),
+        const Text("⚡ Button blink karega jab action lena ho — box nahi!", style: TextStyle(color: Colors.grey, fontSize: 12)),
         const SizedBox(height: 15),
         ...stocks.map((s) {
           String command = s['command'] ?? 'Loading...';
@@ -1019,10 +1008,16 @@ class _HomeScreenState extends State<HomeScreen> {
           double ma20 = s['ma20'] ?? 0;
           bool isHolding = holdings.containsKey(s['symbol']);
           bool isSell = command.contains('SELL');
-          String holdTime = getHoldTime(s['rsi'] ?? 50);
-          return BlinkBox(
-            shouldBlink: isSell,
-            child: Container(margin: const EdgeInsets.only(bottom: 15), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12), border: Border.all(color: commandColor, width: 3)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          bool isBuy = command.contains('BUY');
+          // NAYA FIX: Hold time sirf holdings pe, warna "wait"
+          String holdTime = isHolding ? getHoldTime(s['rsi'] ?? 50) : "Abhi mat kharid - wait kar";
+          Color holdColor = isHolding ? commandColor : Colors.grey;
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 15),
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12), border: Border.all(color: commandColor, width: 2)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                 Text('₹${(s['price'] as double).toStringAsFixed(2)}', style: const TextStyle(color: Colors.grey)),
@@ -1033,7 +1028,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 5),
                 Text(reason, style: const TextStyle(color: Colors.white, fontSize: 12)),
                 const SizedBox(height: 5),
-                Text('⏱️ $holdTime', style: TextStyle(color: commandColor, fontSize: 12, fontWeight: FontWeight.bold)),
+                Text('⏱️ $holdTime', style: TextStyle(color: holdColor, fontSize: 12, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 5),
                 Row(children: [
                   const Text('RSI: ', style: TextStyle(color: Colors.grey, fontSize: 11)),
@@ -1048,11 +1043,14 @@ class _HomeScreenState extends State<HomeScreen> {
               ])),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: ElevatedButton.icon(
-                  onPressed: isHolding ? null : () => quickBuy(s['name'], s['symbol'], s['price']),
-                  icon: const Icon(Icons.shopping_cart, size: 18),
-                  label: const Text('BUY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                  style: ElevatedButton.styleFrom(backgroundColor: isHolding ? Colors.grey : Colors.green, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 12)),
+                Expanded(child: BlinkBox(
+                  shouldBlink: isBuy && !isHolding,
+                  child: ElevatedButton.icon(
+                    onPressed: isHolding ? null : () => quickBuy(s['name'], s['symbol'], s['price']),
+                    icon: const Icon(Icons.shopping_cart, size: 18),
+                    label: const Text('BUY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(backgroundColor: isHolding ? Colors.grey : Colors.green, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 12)),
+                  ),
                 )),
                 const SizedBox(width: 10),
                 Expanded(child: BlinkBox(
@@ -1069,7 +1067,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 8),
                 Text('Holding: ${holdings[s['symbol']]!['qty']} units @ ₹${holdings[s['symbol']]!['avg']!.toStringAsFixed(0)}', style: const TextStyle(color: Colors.grey, fontSize: 11)),
               ],
-            ])),
+            ]),
           );
         }),
       ],
@@ -1146,6 +1144,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  // NAYA: Settings me Test Notification button
   Widget _buildSettingsTab() {
     return SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
@@ -1154,6 +1153,16 @@ class _HomeScreenState extends State<HomeScreen> {
       _settingTile(Icons.access_time, 'Market Status', marketStatus),
       _settingTile(Icons.notifications, 'Notifications', 'ON — Phone pe alert aayega 🔔'),
       _settingTile(Icons.shield, 'Safety', 'No real-money trading'),
+      const SizedBox(height: 10),
+      SizedBox(width: double.infinity, child: OutlinedButton.icon(
+        onPressed: () {
+          sendNotif('🔔 Test Notification', 'Agar ye dikh raha hai toh notification KAAM KAR RAHA hai! ✅', 7777);
+          showMsg('Test notification bhej diya — phone check karo! 🔔');
+        },
+        icon: const Icon(Icons.notifications_active, color: Color(0xFFD4AF37)),
+        label: const Text('🔔 Test Notification', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)),
+        style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFD4AF37)), padding: const EdgeInsets.all(15)),
+      )),
       const SizedBox(height: 15),
       const Text('Trading Mode', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),

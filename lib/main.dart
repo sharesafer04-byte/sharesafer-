@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final FlutterLocalNotificationsPlugin notifPlugin = FlutterLocalNotificationsPlugin();
 
@@ -233,12 +234,12 @@ class _HomeScreenState extends State<HomeScreen> {
   int _lastEodDay = 0;
 
   final List<Map<String, dynamic>> stocks = [
-    {'name': 'NIFTY 50', 'symbol': '^NSEI', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
-    {'name': 'BANK NIFTY', 'symbol': '^NSEBANK', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
-    {'name': 'RELIANCE', 'symbol': 'RELIANCE.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
-    {'name': 'TCS', 'symbol': 'TCS.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
-    {'name': 'INFOSYS', 'symbol': 'INFY.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
-    {'name': 'HDFC BANK', 'symbol': 'HDFCBANK.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'NIFTY 50', 'symbol': '^NSEI', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'ema9': 0.0, 'ema20': 0.0, 'ema50': 0.0, 'macd': 0.0, 'dataPoints': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'BANK NIFTY', 'symbol': '^NSEBANK', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'ema9': 0.0, 'ema20': 0.0, 'ema50': 0.0, 'macd': 0.0, 'dataPoints': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'RELIANCE', 'symbol': 'RELIANCE.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'ema9': 0.0, 'ema20': 0.0, 'ema50': 0.0, 'macd': 0.0, 'dataPoints': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'TCS', 'symbol': 'TCS.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'ema9': 0.0, 'ema20': 0.0, 'ema50': 0.0, 'macd': 0.0, 'dataPoints': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'INFOSYS', 'symbol': 'INFY.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'ema9': 0.0, 'ema20': 0.0, 'ema50': 0.0, 'macd': 0.0, 'dataPoints': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'HDFC BANK', 'symbol': 'HDFCBANK.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'ema9': 0.0, 'ema20': 0.0, 'ema50': 0.0, 'macd': 0.0, 'dataPoints': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
   ];
 
   Timer? _timer;
@@ -251,6 +252,85 @@ class _HomeScreenState extends State<HomeScreen> {
   final Map<String, bool> _slNotified = {};
   bool _notifReady = false;
   bool _fetching = false;
+  bool _stateLoaded = false;
+  static const String _storageKey = 'share_safer_demo_state_v2';
+
+  Future<void> _loadSavedState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final Map<String, dynamic> data = jsonDecode(raw) as Map<String, dynamic>;
+      virtualBalance = (data['virtualBalance'] as num?)?.toDouble() ?? 50000.0;
+      sessionStartBalance = (data['sessionStartBalance'] as num?)?.toDouble() ?? virtualBalance;
+      sessionStartTime = DateTime.tryParse(data['sessionStartTime']?.toString() ?? '') ?? DateTime.now();
+      _lastEodDay = (data['lastEodDay'] as num?)?.toInt() ?? 0;
+      final savedMode = (data['currentMode'] as num?)?.toInt() ?? 0;
+      currentMode = TradingMode.values[savedMode.clamp(0, TradingMode.values.length - 1).toInt()];
+
+      final savedHoldings = data['holdings'];
+      if (savedHoldings is Map) {
+        holdings.clear();
+        for (final entry in savedHoldings.entries) {
+          if (entry.value is Map) {
+            final values = Map<String, dynamic>.from(entry.value as Map);
+            holdings[entry.key.toString()] = values.map((key, value) => MapEntry(key, (value as num).toDouble()));
+          }
+        }
+      }
+      final savedTrades = data['trades'];
+      if (savedTrades is List) {
+        trades..clear()..addAll(savedTrades.whereType<Map>().map((e) => Map<String, dynamic>.from(e)));
+      }
+      final history = data['portfolioHistory'];
+      if (history is List) {
+        portfolioHistory = history.whereType<num>().map((e) => e.toDouble()).toList();
+      }
+      final savedStocks = data['watchlist'];
+      if (savedStocks is List) {
+        final savedSymbols = savedStocks.whereType<Map>()
+            .map((item) => item['symbol']?.toString() ?? '')
+            .where((symbol) => symbol.isNotEmpty).toSet();
+        stocks.removeWhere((stock) =>
+            !savedSymbols.contains(stock['symbol'].toString()) &&
+            !holdings.containsKey(stock['symbol'].toString()));
+        final known = stocks.map((e) => e['symbol'].toString()).toSet();
+        for (final item in savedStocks.whereType<Map>()) {
+          final stock = Map<String, dynamic>.from(item);
+          final symbol = stock['symbol']?.toString() ?? '';
+          if (symbol.isNotEmpty && !known.contains(symbol)) {
+            stocks.add({'name': (stock['name'] ?? symbol).toString(), 'symbol': symbol, 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'ema9': 0.0, 'ema20': 0.0, 'ema50': 0.0, 'macd': 0.0, 'dataPoints': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''});
+            known.add(symbol);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Saved state load failed: $e');
+    } finally {
+      _stateLoaded = true;
+    }
+  }
+
+  Future<void> _saveState() async {
+    if (!_stateLoaded) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = <String, dynamic>{
+        'virtualBalance': virtualBalance,
+        'sessionStartBalance': sessionStartBalance,
+        'sessionStartTime': sessionStartTime?.toIso8601String(),
+        'lastEodDay': _lastEodDay,
+        'currentMode': currentMode.index,
+        'holdings': holdings,
+        'trades': trades,
+        'portfolioHistory': portfolioHistory,
+        'watchlist': stocks.map((s) => {'name': s['name'], 'symbol': s['symbol']}).toList(),
+      };
+      await prefs.setString(_storageKey, jsonEncode(payload));
+    } catch (e) {
+      debugPrint('Saved state write failed: $e');
+    }
+  }
 
   @override
   void initState() {
@@ -258,14 +338,24 @@ class _HomeScreenState extends State<HomeScreen> {
     sessionStartTime = DateTime.now();
     randomMotivation = motivationalMessages[DateTime.now().millisecondsSinceEpoch % motivationalMessages.length];
     _notifReady = true;
-    portfolioHistory.add(virtualBalance);
     requestPermission();
+    _initializeApp();
+  }
+
+  Future<void> _initializeApp() async {
+    await _loadSavedState();
+    if (!mounted) return;
+    if (portfolioHistory.isEmpty) portfolioHistory.add(virtualBalance + holdingsValue);
+    _safeSetState(() {});
     checkMarketStatus();
-    fetchMarketData().then((_) => checkAutoExit());
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+    await fetchMarketData();
+    checkAutoExit();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) async {
       checkMarketStatus();
-      fetchMarketData().then((_) => checkAutoExit());
+      await fetchMarketData();
+      checkAutoExit();
       checkAlerts();
+      await _saveState();
     });
   }
 
@@ -290,6 +380,7 @@ class _HomeScreenState extends State<HomeScreen> {
             holdings.remove(sym);
             trades.add({'type': 'SELL', 'stock': s['name'], 'price': current, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16), 'note': '🤖 AUTO-SELL (Safety Net)'});
           });
+          _saveState();
           sendNotif('🤖 AUTO-SELL: ${s['name']}', 'Tu app band karke gaya tha, SL hit ho gaya. Mainne khud bech diya! ${profit >= 0 ? "Profit +₹" + profit.toStringAsFixed(0) : "Loss ₹" + profit.toStringAsFixed(0)}', 9000 + stocks.indexOf(s));
           if (mounted) showMsg('🤖 AUTO-SELL ${s['name']}: ₹${profit.toStringAsFixed(0)} — paisa safe!');
         }
@@ -362,63 +453,112 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String generateAiReason(String command, double rsi, double weeklyRsi, String pattern, int score) {
     if (command.contains('BUY')) {
-      return "Bhai, RSI ${rsi.toStringAsFixed(0)} (Sasta hai) + Weekly Trend ${weeklyRsi < 50 ? 'Accha' : 'Average'} hai. Pattern: $pattern. Backtest: $score% safe. Isliye BUY kar!";
+      return "Bhai, RSI ${rsi.toStringAsFixed(0)} (Sasta hai) + Weekly Trend ${weeklyRsi < 50 ? 'Accha' : 'Average'} hai. Pattern: $pattern. Historical test win-rate: $score% (guarantee nahi). Conditions match kar rahi hain; pehle risk check karo.";
     } else if (command.contains('SELL')) {
-      return "Bhai, RSI ${rsi.toStringAsFixed(0)} (Mehenga/Gir raha hai). Pattern: $pattern. Market risk me hai. Isliye SELL kar ya mat kharid!";
+      return "Bhai, RSI ${rsi.toStringAsFixed(0)} (Mehenga/Gir raha hai). Pattern: $pattern. Risk/weakness ka signal hai. Position aur risk rules check karo; signal guarantee nahi hai.";
     } else {
-      return "Bhai, RSI ${rsi.toStringAsFixed(0)} (Normal zone me hai). Pattern: $pattern. Koi clear signal nahi. Wait kar, jaldi mat kar!";
+      return "Bhai, RSI ${rsi.toStringAsFixed(0)} (Normal zone me hai). Pattern: $pattern. Clear confirmation nahi hai. WAIT karna behtar hai.";
     }
   }
 
   void generateCommand(Map<String, dynamic> stock) {
-    double rsi = stock['rsi'] ?? 50.0;
-    double weeklyRsi = stock['weeklyRsi'] ?? 50.0;
-    double price = stock['price'] ?? 0.0;
-    double ma20 = stock['ma20'] ?? 0.0;
-    int backtestScore = stock['backtestScore'] ?? 0;
-    String pattern = stock['pattern'] ?? '...';
+    final double rsi = (stock['rsi'] as num?)?.toDouble() ?? 50.0;
+    final double weeklyRsi = (stock['weeklyRsi'] as num?)?.toDouble() ?? 50.0;
+    final double price = (stock['price'] as num?)?.toDouble() ?? 0.0;
+    final double ma20 = (stock['ma20'] as num?)?.toDouble() ?? 0.0;
+    final double ema9 = (stock['ema9'] as num?)?.toDouble() ?? 0.0;
+    final double ema20 = (stock['ema20'] as num?)?.toDouble() ?? 0.0;
+    final double ema50 = (stock['ema50'] as num?)?.toDouble() ?? 0.0;
+    final double macd = (stock['macd'] as num?)?.toDouble() ?? 0.0;
+    final int backtestScore = (stock['backtestScore'] as num?)?.toInt() ?? 0;
+    final String pattern = stock['pattern']?.toString() ?? '...';
 
-    String command = '';
-    Color commandColor = Colors.grey;
-    bool weeklyUptrend = weeklyRsi > 40 && weeklyRsi < 60;
-    bool dailyUptrend = price > ma20;
+    String command;
+    Color commandColor;
+    final bool enoughData = price > 0 && ma20 > 0 && ema50 > 0 && (stock['dataPoints'] ?? 0) >= 50;
+    final bool dailyTrendUp = price > ma20 && ema9 > ema20 && ema20 > ema50;
+    final bool weeklyTrendUp = weeklyRsi >= 50;
+    final bool bullishConfirmation = (pattern.contains('Hammer') || pattern.contains('Green Momentum')) && price > ema9;
+    final bool bearishConfirmation = (pattern.contains('Shooting Star') || pattern.contains('Red Momentum')) && price < ema9;
 
-    if (rsi < 30 && dailyUptrend && backtestScore >= 60) { command = '🟢 STRONG BUY NOW!'; commandColor = Colors.green; }
-    else if (rsi < 35 && (dailyUptrend || weeklyUptrend)) { command = '🟢 BUY NOW'; commandColor = Colors.green; }
-    else if (rsi > 70 || (price < ma20 && ma20 > 0)) { command = '🔴 SELL NOW!'; commandColor = Colors.red; }
-    else { command = '🟡 HOLD'; commandColor = Colors.orange; }
+    if (!enoughData) {
+      command = '⚪ WAIT - DATA INSUFFICIENT';
+      commandColor = Colors.grey;
+    } else if (rsi <= 35 && dailyTrendUp && weeklyTrendUp && macd > 0 && bullishConfirmation && backtestScore >= 50) {
+      command = '🟢 BUY SETUP';
+      commandColor = Colors.green;
+    } else if ((rsi >= 70 && bearishConfirmation) || (!dailyTrendUp && price < ma20 && weeklyRsi < 45 && bearishConfirmation)) {
+      command = '🔴 SELL / AVOID';
+      commandColor = Colors.red;
+    } else {
+      command = '🟡 HOLD / WAIT';
+      commandColor = Colors.orange;
+    }
 
-    String prev = stock['prevCommand'] ?? '';
-    if (prev.isNotEmpty && prev != command && _notifReady) {
+    final String previous = stock['prevCommand']?.toString() ?? '';
+    if (previous.isNotEmpty && previous != command && _notifReady) {
       sendNotif('🤖 AI Update: ${stock['name']}', 'Naya command: $command', 3000 + stocks.indexOf(stock));
     }
     stock['command'] = command;
     stock['commandColor'] = commandColor;
-    stock['commandReason'] = generateAiReason(command, rsi, weeklyRsi, pattern, backtestScore);
+    stock['commandReason'] = generateAiReason(command, rsi, weeklyRsi, pattern, backtestScore) +
+        ' EMA9: ${ema9.toStringAsFixed(2)}, EMA20: ${ema20.toStringAsFixed(2)}, MACD: ${macd.toStringAsFixed(2)}.';
     stock['prevCommand'] = command;
   }
 
   int calculateBacktestScore(List<double> closes) {
-    if (closes.length < 15) return 50;
+    if (closes.length < 60) return 0;
     int successCount = 0; int totalSignals = 0;
-    for (int i = 14; i < closes.length - 1; i++) {
-      double gainSum = 0, lossSum = 0;
-      for (int j = i - 13; j <= i; j++) { double change = closes[j] - closes[j - 1]; if (change > 0) gainSum += change; else lossSum += change.abs(); }
-      double avgGain = gainSum / 14; double avgLoss = lossSum / 14;
-      double rsi = avgLoss == 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
-      if (rsi < 30) { totalSignals++; if (i + 3 < closes.length && closes[i + 3] > closes[i]) successCount++; }
+    // Only score signals that have a complete three-session forward outcome.
+    for (int i = 14; i < closes.length - 3; i++) {
+      final historicalRsi = calculateRSI(closes.sublist(0, i + 1), 14);
+      if (historicalRsi < 30) {
+        totalSignals++;
+        if (closes[i + 3] > closes[i]) successCount++;
+      }
     }
-    if (totalSignals == 0) return 50;
+    if (totalSignals < 5) return 0;
     return ((successCount / totalSignals) * 100).round();
   }
 
   double calculateRSI(List<double> prices, int period) {
-    if (prices.length < period + 1) return 50.0;
-    double gainSum = 0, lossSum = 0;
-    for (int i = prices.length - period; i < prices.length; i++) { double change = prices[i] - prices[i - 1]; if (change > 0) gainSum += change; else lossSum += change.abs(); }
-    double avgGain = gainSum / period; double avgLoss = lossSum / period;
-    if (avgLoss == 0) return 100.0;
-    return 100 - (100 / (1 + avgGain / avgLoss));
+    if (period <= 0 || prices.length < period + 1) return 50.0;
+    double averageGain = 0;
+    double averageLoss = 0;
+    for (int i = 1; i <= period; i++) {
+      final change = prices[i] - prices[i - 1];
+      if (change > 0) averageGain += change; else averageLoss += -change;
+    }
+    averageGain /= period;
+    averageLoss /= period;
+    for (int i = period + 1; i < prices.length; i++) {
+      final change = prices[i] - prices[i - 1];
+      final gain = change > 0 ? change : 0.0;
+      final loss = change < 0 ? -change : 0.0;
+      averageGain = ((averageGain * (period - 1)) + gain) / period;
+      averageLoss = ((averageLoss * (period - 1)) + loss) / period;
+    }
+    if (averageLoss == 0) return averageGain == 0 ? 50.0 : 100.0;
+    if (averageGain == 0) return 0.0;
+    final rs = averageGain / averageLoss;
+    return 100 - (100 / (1 + rs));
+  }
+
+  double calculateEMA(List<double> values, int period) {
+    if (values.isEmpty || period <= 0) return 0;
+    if (values.length < period) return values.last;
+    double ema = values.take(period).reduce((a, b) => a + b) / period;
+    final multiplier = 2 / (period + 1);
+    for (int i = period; i < values.length; i++) {
+      ema = (values[i] - ema) * multiplier + ema;
+    }
+    return ema;
+  }
+
+  double calculateMACD(List<double> closes) {
+    if (closes.length < 35) return 0;
+    // MACD line = EMA(12) - EMA(26); positive values indicate stronger short-term momentum.
+    return calculateEMA(closes, 12) - calculateEMA(closes, 26);
   }
 
   double calculateMA20(List<double> closes) {
@@ -494,21 +634,44 @@ class _HomeScreenState extends State<HomeScreen> {
             continue;
           }
           final data = json.decode(response.body);
-          final result = data['chart']['result'][0];
+          final results = data['chart']?['result'];
+          if (results is! List || results.isEmpty || results.first == null) {
+            if (stock['price'] == 0.0) _safeSetState(() => stock['signal'] = 'No market data');
+            continue;
+          }
+          final result = results.first;
           final quote = result['indicators']['quote'][0];
-          final double price = (result['meta']['regularMarketPrice'] as num).toDouble();
+          final rawPrice = result['meta']?['regularMarketPrice'];
+          if (rawPrice is! num || rawPrice <= 0) {
+            if (stock['price'] == 0.0) _safeSetState(() => stock['signal'] = 'No valid price');
+            continue;
+          }
+          final double price = rawPrice.toDouble();
           final List<dynamic> closes = quote['close'] ?? [];
           final List<dynamic> opens = quote['open'] ?? [];
           final List<dynamic> highs = quote['high'] ?? [];
           final List<dynamic> lows = quote['low'] ?? [];
+          final List<dynamic> timestamps = (result['timestamp'] as List?) ?? [];
           final List<double> validCloses = closes.whereType<num>().map((e) => e.toDouble()).toList();
 
-          List<double> weeklyCloses = [];
-          for (int i = 0; i < validCloses.length; i += 5) { weeklyCloses.add(validCloses[i]); }
-          double weeklyRsi = calculateRSI(weeklyCloses, 14);
+          // Build true weekly closing samples from daily timestamps (last trading close per ISO week).
+          final Map<String, double> weeklyByKey = {};
+          for (int i = 0; i < timestamps.length && i < closes.length; i++) {
+            if (timestamps[i] is! num || closes[i] is! num) continue;
+            final date = DateTime.fromMillisecondsSinceEpoch((timestamps[i] as num).toInt() * 1000, isUtc: true);
+            final thursday = date.add(Duration(days: 4 - (date.weekday == 7 ? 7 : date.weekday)));
+            final weekKey = '${thursday.year}-${thursday.month}-${thursday.day}';
+            weeklyByKey[weekKey] = (closes[i] as num).toDouble();
+          }
+          final List<double> weeklyCloses = weeklyByKey.values.toList();
+          final double weeklyRsi = calculateRSI(weeklyCloses, 14);
 
           final double rsi = calculateRSI(validCloses, 14);
           final double ma20 = calculateMA20(validCloses);
+          final double ema9 = calculateEMA(validCloses, 9);
+          final double ema20 = calculateEMA(validCloses, 20);
+          final double ema50 = calculateEMA(validCloses, 50);
+          final double macd = calculateMACD(validCloses);
           final int backtestScore = calculateBacktestScore(validCloses);
 
           String signal = 'HOLD 🟡';
@@ -536,7 +699,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
           _safeSetState(() {
             stock['price'] = price; stock['rsi'] = rsi; stock['weeklyRsi'] = weeklyRsi;
-            stock['ma20'] = ma20; stock['signal'] = signal; stock['candles'] = candles;
+            stock['ma20'] = ma20; stock['ema9'] = ema9; stock['ema20'] = ema20; stock['ema50'] = ema50; stock['macd'] = macd; stock['dataPoints'] = validCloses.length;
+            stock['signal'] = signal; stock['candles'] = candles;
             stock['backtestScore'] = backtestScore; stock['pattern'] = pattern;
             generateCommand(stock);
           });
@@ -545,7 +709,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (stock['price'] == 0.0) _safeSetState(() => stock['signal'] = 'Error ❌');
         }
       }
-    } finally { _fetching = false; }
+    } finally { _fetching = false; await _saveState(); }
   }
 
   double get holdingsValue { double total = 0; for (var stock in stocks) { String sym = stock['symbol']; if (holdings.containsKey(sym)) total += holdings[sym]!['qty']! * stock['price']; } return total; }
@@ -554,12 +718,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   double calculateSmartQty(double price) {
     if (price <= 0) return 1;
-    double riskPerTrade = virtualBalance * 0.02;
-    double slDistance = price * 0.003;
-    double qty = riskPerTrade / slDistance;
-    if (qty < 1) return 1;
-    if (qty * price > virtualBalance) qty = virtualBalance / price;
-    return qty.floorToDouble();
+    final double riskPerTrade = virtualBalance * 0.02;
+    final double slDistance = price * 0.003;
+    if (slDistance <= 0 || riskPerTrade <= 0) return 0;
+    final double riskBasedQty = riskPerTrade / slDistance;
+    final double capitalBasedQty = virtualBalance / price;
+    final double quantity = math.min(riskBasedQty, capitalBasedQty).floorToDouble();
+    return quantity >= 1 ? quantity : 0;
   }
 
   void _showAddStockDialog() {
@@ -586,9 +751,10 @@ class _HomeScreenState extends State<HomeScreen> {
             if (stocks.any((s) => s['symbol'] == symbol)) { showMsg('Ye stock pehle se hai!'); return; }
             Navigator.pop(ctx);
             _safeSetState(() {
-              stocks.add({'name': name.toUpperCase(), 'symbol': symbol, 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''});
+              stocks.add({'name': name.toUpperCase(), 'symbol': symbol, 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'ema9': 0.0, 'ema20': 0.0, 'ema50': 0.0, 'macd': 0.0, 'dataPoints': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''});
             });
             showMsg('✅ $name add ho gaya!');
+            _saveState();
             fetchMarketData();
           }, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black), child: const Text('ADD')),
         ],
@@ -684,6 +850,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!isMarketOpen) { showMotivationPopup(); return; }
     if (price <= 0) { showMsg('Price abhi load nahi hua, thoda wait karo.'); return; }
     double qty = calculateSmartQty(price);
+    if (qty < 1) { showMsg('Risk budget ya available capital ek unit ke liye kaafi nahi hai.'); return; }
     double total = price * qty;
     if (total > virtualBalance) { showMsg('Wallet me ₹${total.toStringAsFixed(0)} nahi hai!'); return; }
     double targetPercent = getProfitTargetPercent();
@@ -695,6 +862,7 @@ class _HomeScreenState extends State<HomeScreen> {
       holdings[symbol] = {'qty': qty, 'avg': price, 'target': target, 'sl': sl, 'buyTime': DateTime.now().millisecondsSinceEpoch.toDouble()};
       trades.add({'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'time': DateTime.now().toString().substring(0, 16), 'note': 'Auto BUY - ${getModeName()}'});
     });
+    _saveState();
     showMsg('✅ BUY $qty units @ ₹${price.toStringAsFixed(0)} | Target: ₹${target.toStringAsFixed(0)}, TSL: ₹${sl.toStringAsFixed(0)}');
     sendNotif('✅ BUY: $stockName', '$qty units @ ₹${price.toStringAsFixed(0)}\nTarget: ₹${target.toStringAsFixed(0)} | Trailing SL: ₹${sl.toStringAsFixed(0)}', 5000 + stocks.indexWhere((s) => s['symbol'] == symbol));
   }
@@ -708,6 +876,7 @@ class _HomeScreenState extends State<HomeScreen> {
     double profit = (price - avgBuy) * heldQty;
     double total = price * heldQty;
     setState(() { virtualBalance += total; holdings.remove(symbol); trades.add({'type': 'SELL', 'stock': stockName, 'price': price, 'qty': heldQty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16), 'note': 'Auto SELL - ${getModeName()}'}); });
+    _saveState();
     String pText = profit >= 0 ? '📈 PROFIT +₹${profit.toStringAsFixed(0)}' : '📉 LOSS ₹${profit.toStringAsFixed(0)}';
     showMsg('✅ SELL ho gaya! $pText');
     sendNotif(profit >= 0 ? '💰 PROFIT: $stockName' : '📉 LOSS: $stockName', '$heldQty units @ ₹${price.toStringAsFixed(0)}\n$pText', 6000 + stocks.indexWhere((s) => s['symbol'] == symbol));
@@ -763,6 +932,7 @@ class _HomeScreenState extends State<HomeScreen> {
       showMsg('✅ SELL ho gaya! ₹${total.toStringAsFixed(0)} wallet me aaya. $pText');
       sendNotif(profit >= 0 ? '💰 PROFIT: $stockName' : '📉 LOSS: $stockName', '$qty units @ ₹${price.toStringAsFixed(0)}\n$pText', 6000 + stocks.indexWhere((s) => s['symbol'] == symbol));
     }
+    _saveState();
   }
 
   void showMsg(String text) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text))); }
@@ -936,7 +1106,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text('⏱️ $holdTime', style: TextStyle(color: commandColor, fontSize: 12, fontWeight: FontWeight.bold)), const SizedBox(height: 5),
                 Row(children: [Text('📊 $pattern', style: const TextStyle(color: Colors.white70, fontSize: 11)), const SizedBox(width: 10), Text('📈 Weekly RSI: ${weeklyRsi.toStringAsFixed(0)}', style: const TextStyle(color: Colors.white70, fontSize: 11))]),
                 const SizedBox(height: 5),
-                Row(children: [const Text('RSI: ', style: TextStyle(color: Colors.grey, fontSize: 11)), Text('${(s['rsi'] as double).toStringAsFixed(1)}', style: const TextStyle(color: Colors.white, fontSize: 11)), const SizedBox(width: 15), const Text('MA20: ', style: TextStyle(color: Colors.grey, fontSize: 11)), Text('₹${ma20.toStringAsFixed(0)}', style: const TextStyle(color: Colors.white, fontSize: 11)), const SizedBox(width: 15), const Text('Safe: ', style: TextStyle(color: Colors.grey, fontSize: 11)), Text('$backtestScore%', style: TextStyle(color: backtestScore >= 70 ? Colors.green : Colors.orange, fontSize: 11))]),
+                Row(children: [const Text('RSI: ', style: TextStyle(color: Colors.grey, fontSize: 11)), Text('${(s['rsi'] as double).toStringAsFixed(1)}', style: const TextStyle(color: Colors.white, fontSize: 11)), const SizedBox(width: 15), const Text('MA20: ', style: TextStyle(color: Colors.grey, fontSize: 11)), Text('₹${ma20.toStringAsFixed(0)}', style: const TextStyle(color: Colors.white, fontSize: 11)), const SizedBox(width: 15), const Text('History: ', style: TextStyle(color: Colors.grey, fontSize: 11)), Text('$backtestScore%', style: TextStyle(color: backtestScore >= 70 ? Colors.green : Colors.orange, fontSize: 11))]),
               ])),
             const SizedBox(height: 8),
             Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.blue.withOpacity(0.1), borderRadius: BorderRadius.circular(6)), child: Text('💰 Smart Qty: $smartQty units (2% Risk)', style: const TextStyle(color: Colors.blue, fontSize: 12, fontWeight: FontWeight.bold))),
@@ -991,7 +1161,7 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(height: 15),
       const Text('📋 My Watchlist', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)), const SizedBox(height: 8),
       ...stocks.map((s) => Container(margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(8)),
-        child: Row(children: [Expanded(child: Text('${s['name']}  (${s['symbol']})', style: const TextStyle(color: Colors.white, fontSize: 12))), if (!holdings.containsKey(s['symbol']) && stocks.length > 1) InkWell(onTap: () { setState(() { stocks.remove(s); }); showMsg('${s['name']} hat gaya'); }, child: const Icon(Icons.close, color: Colors.red, size: 18))]))),
+        child: Row(children: [Expanded(child: Text('${s['name']}  (${s['symbol']})', style: const TextStyle(color: Colors.white, fontSize: 12))), if (!holdings.containsKey(s['symbol']) && stocks.length > 1) InkWell(onTap: () { setState(() { stocks.remove(s); }); _saveState(); showMsg('${s['name']} hat gaya'); }, child: const Icon(Icons.close, color: Colors.red, size: 18))]))),
       const SizedBox(height: 8),
       SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: _showAddStockDialog, icon: const Icon(Icons.add), label: const Text('➕ Add Stock to Watchlist'), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black, padding: const EdgeInsets.all(12)))),
       const SizedBox(height: 15),
@@ -1000,11 +1170,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _modeTile('Balanced (2%)', 'Thoda bada profit, safe', TradingMode.balanced),
       _modeTile('Aggressive (3%)', 'Bada profit, thoda risk', TradingMode.aggressive),
       const SizedBox(height: 20),
-      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: () { setState(() { virtualBalance = 50000.00; sessionStartBalance = 50000.00; sessionStartTime = DateTime.now(); trades.clear(); holdings.clear(); portfolioHistory.clear(); portfolioHistory.add(50000.0); _targetNotified.clear(); _slNotified.clear(); }); showMsg('Demo account reset! Wallet ₹50,000 par aa gaya.'); }, icon: const Icon(Icons.refresh), label: const Text('Reset Demo Account'), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black, padding: const EdgeInsets.all(15)))),
+      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: () { setState(() { virtualBalance = 50000.00; sessionStartBalance = 50000.00; sessionStartTime = DateTime.now(); trades.clear(); holdings.clear(); portfolioHistory.clear(); portfolioHistory.add(50000.0); _targetNotified.clear(); _slNotified.clear(); }); _saveState(); showMsg('Demo account reset! Wallet ₹50,000 par aa gaya.'); }, icon: const Icon(Icons.refresh), label: const Text('Reset Demo Account'), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black, padding: const EdgeInsets.all(15)))),
     ]));
   }
 
-  Widget _modeTile(String title, String subtitle, TradingMode mode) { bool isSelected = currentMode == mode; return Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: isSelected ? const Color(0xFFD4AF37).withOpacity(0.2) : const Color(0xFF1C212E), borderRadius: BorderRadius.circular(10), border: Border.all(color: isSelected ? const Color(0xFFD4AF37) : Colors.transparent, width: 2)), child: Row(children: [Radio<TradingMode>(value: mode, groupValue: currentMode, activeColor: const Color(0xFFD4AF37), onChanged: (v) => setState(() => currentMode = v!)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 11))]))])); }
+  Widget _modeTile(String title, String subtitle, TradingMode mode) { bool isSelected = currentMode == mode; return Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: isSelected ? const Color(0xFFD4AF37).withOpacity(0.2) : const Color(0xFF1C212E), borderRadius: BorderRadius.circular(10), border: Border.all(color: isSelected ? const Color(0xFFD4AF37) : Colors.transparent, width: 2)), child: Row(children: [Radio<TradingMode>(value: mode, groupValue: currentMode, activeColor: const Color(0xFFD4AF37), onChanged: (v) { setState(() => currentMode = v!); _saveState(); }), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 11))]))])); }
   Widget _settingTile(IconData icon, String title, String subtitle) { return Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(children: [Icon(icon, color: const Color(0xFFD4AF37)), const SizedBox(width: 15), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12))]))])); }
   Widget _stockCard(Map<String, dynamic> s) { Color sigColor = getSignalColor(s['signal']); return Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Expanded(child: Row(children: [Container(width: 12, height: 12, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)), const SizedBox(height: 4), Text('Live • ₹${(s['price'] as double).toStringAsFixed(2)}', style: TextStyle(color: sigColor, fontSize: 12, fontWeight: FontWeight.w600)), Text(s['pattern'] ?? '', style: const TextStyle(color: Colors.grey, fontSize: 10))]))])), Row(children: [_actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')), const SizedBox(width: 8), _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL'))])])); }
   Widget _actionBtn(String text, Color color, VoidCallback onTap) { return GestureDetector(onTap: onTap, child: Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8), decoration: BoxDecoration(color: text == 'BUY' ? color : Colors.transparent, borderRadius: BorderRadius.circular(20), border: Border.all(color: color)), child: Text(text, style: TextStyle(color: text == 'BUY' ? Colors.black : color, fontWeight: FontWeight.bold, fontSize: 12)))); }

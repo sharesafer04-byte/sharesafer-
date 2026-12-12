@@ -273,7 +273,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _safeSetState(VoidCallback fn) { if (mounted) setState(fn); }
 
-  // NAYA: Auto-Sell Safety Net — App kholte hi SL check
   void checkAutoExit() {
     for (var s in stocks) {
       String sym = s['symbol'];
@@ -438,7 +437,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // NAYA: Trading Window (8:15 AM - 4:30 PM)
   void checkMarketStatus() {
     DateTime now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     int day = now.weekday;
@@ -468,12 +466,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (wasOpen) _marketOpenNotified = false;
     }
 
-    // Window ON notification (8:15 AM)
     if (day >= 1 && day <= 5 && totalMinutes >= windowStart && totalMinutes < windowStart + 2 && _lastEodDay != now.day + 1000 && _notifReady) {
       sendNotif('🤖 Assistant ON!', '8:15 AM ho gaya. Main live hoon, 4:30 PM tak.', 7000);
       _lastEodDay = now.day + 1000;
     }
-    // Window OFF + EOD Report (4:30 PM)
     if (day >= 1 && day <= 5 && totalMinutes >= windowEnd && totalMinutes < windowEnd + 5 && _lastEodDay != now.day && _notifReady) {
       _lastEodDay = now.day;
       checkAutoExit();

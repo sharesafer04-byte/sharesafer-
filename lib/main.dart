@@ -19,7 +19,8 @@ Future<void> initNotifications() async {
       description: 'Trading alerts, target hit, SL hit aur daily reports',
       importance: Importance.max,
     );
-    await notifPlugin.createNotificationChannel(channel);
+    // ✅ FIX: Android-specific implementation se call karo
+    await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(channel);
   } catch (e) {
     debugPrint('Notification init failed: $e');
   }
@@ -963,7 +964,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
         const SizedBox(height: 20),
-        // NAYA: Portfolio Growth Chart
         const Text('📈 Portfolio Growth (Live)', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         Container(
@@ -1411,7 +1411,8 @@ class _HomeScreenState extends State<HomeScreen> {
         child: OutlinedButton.icon(
           onPressed: () async {
             try {
-              await notifPlugin.openAppNotificationSettings();
+              // ✅ FIX: Android-specific implementation se call karo
+              await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.openAppNotificationSettings();
             } catch (e) {
               showMsg('Phone Settings → Apps → Share Safer AI → Notifications ON karo');
             }
@@ -1422,7 +1423,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       const SizedBox(height: 15),
-      // NAYA: Watchlist
       const Text('📋 My Watchlist', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
       ...stocks.map((s) => Container(

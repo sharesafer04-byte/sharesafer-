@@ -29,19 +29,13 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android Gradle wrapper if needed
-        working-directory: android
+      - name: Check Flutter and Java
         run: |
-          echo "flutter.sdk=$FLUTTER_ROOT" > local.properties
-          if [ ! -f gradlew ]; then
-            gradle wrapper --gradle-version 8.3 --distribution-type all
-          fi
+          flutter --version
+          java -version
 
       - name: Install dependencies
         run: flutter pub get
-
-      - name: Verify dependencies
-        run: flutter pub deps
 
       - name: Analyze Dart code
         run: flutter analyze --no-pub

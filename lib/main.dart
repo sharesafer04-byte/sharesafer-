@@ -79,11 +79,10 @@ class _BlinkBoxState extends State<BlinkBox> with SingleTickerProviderStateMixin
   }
 }
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  FlutterError.onError = (details) => debugPrint('FlutterError: ${details.exception}');
+  await initNotifications();
   runApp(const ShareSaferApp());
-  initNotifications();
 }
 
 class CandleData {
@@ -128,7 +127,7 @@ class _PieChartPainter extends CustomPainter {
   _PieChartPainter(this.percentages, this.colors);
   @override
   void paint(Canvas canvas, Size size) {
-    double total = percentages.fold<double>(0, (a, b) => a + b);
+    double total = percentages.fold(0, (a, b) => a + b);
     if (total == 0) return;
     double startAngle = -math.pi / 2;
     Rect rect = Rect.fromLTWH(0, 0, size.width, size.height);
@@ -139,7 +138,7 @@ class _PieChartPainter extends CustomPainter {
       startAngle += sweepAngle;
     }
     Paint centerPaint = Paint()..color = const Color(0xFF0B0E14);
-    canvas.drawCircle(Offset(size.width / 2, size.height / 2), size.width * 0.28, centerPaint);
+    canvas.drawCircle(Offset(size.width / 2, size.height / 2), size.width * 0.5, centerPaint);
   }
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
@@ -167,41 +166,10 @@ class ShareSaferApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Share Safer AI',
+      title: 'Share Safer AI Pro',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(scaffoldBackgroundColor: const Color(0xFF0B0E14), useMaterial3: true),
-      home: const SplashScreen(),
-    );
-  }
-}
-
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-  @override
-  State<SplashScreen> createState() => _SplashScreenState();
-}
-
-class _SplashScreenState extends State<SplashScreen> {
-  @override
-  void initState() {
-    super.initState();
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B0E14),
-      body: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.asset('assets/icon.png', width: 120, height: 120, errorBuilder: (c, e, st) => const Icon(Icons.trending_up, color: Color(0xFFD4AF37), size: 100))),
-          const SizedBox(height: 20),
-          const Text('SHARE SAFER AI', style: TextStyle(color: Color(0xFFD4AF37), fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2)),
-        ]),
-      ),
+      home: const HomeScreen(),
     );
   }
 }
@@ -220,14 +188,20 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime? sessionStartTime;
   final Map<String, Map<String, double>> holdings = {};
   final List<Map<String, dynamic>> trades = [];
+  
+  // PRO Features
+  String marketMood = 'Checking...';
+  Color moodColor = Colors.grey;
+
   final List<Map<String, dynamic>> stocks = [
-    {'name': 'NIFTY 50', 'symbol': '^NSEI', 'price': 0.0, 'rsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': ''},
-    {'name': 'BANK NIFTY', 'symbol': '^NSEBANK', 'price': 0.0, 'rsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': ''},
-    {'name': 'RELIANCE', 'symbol': 'RELIANCE.NS', 'price': 0.0, 'rsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': ''},
-    {'name': 'TCS', 'symbol': 'TCS.NS', 'price': 0.0, 'rsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': ''},
-    {'name': 'INFOSYS', 'symbol': 'INFY.NS', 'price': 0.0, 'rsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': ''},
-    {'name': 'HDFC BANK', 'symbol': 'HDFCBANK.NS', 'price': 0.0, 'rsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': ''},
+    {'name': 'NIFTY 50', 'symbol': '^NSEI', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'BANK NIFTY', 'symbol': '^NSEBANK', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'RELIANCE', 'symbol': 'RELIANCE.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'TCS', 'symbol': 'TCS.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'INFOSYS', 'symbol': 'INFY.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
+    {'name': 'HDFC BANK', 'symbol': 'HDFCBANK.NS', 'price': 0.0, 'rsi': 50.0, 'weeklyRsi': 50.0, 'ma20': 0.0, 'volume': 0, 'signal': 'Loading...', 'candles': <CandleData>[], 'backtestScore': 0, 'command': '', 'commandColor': Colors.grey, 'prevCommand': '', 'pattern': '...', 'aiReason': ''},
   ];
+
   Timer? _timer;
   bool isMarketOpen = false;
   String marketStatus = 'Checking...';
@@ -257,7 +231,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() { _timer?.cancel(); super.dispose(); }
 
-  void _safeSetState(VoidCallback fn) { if (mounted) setState(fn); }
+  void _safeSetState(VoidCallback fn) {
+    if (mounted) setState(fn);
+  }
 
   void checkAlerts() {
     for (var s in stocks) {
@@ -301,48 +277,73 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // PRO Feature: Candlestick Pattern Detection
+  String detectPattern(List<CandleData> candles) {
+    if (candles.length < 2) return "Data kam hai";
+    var c = candles.last;
+    double body = (c.close - c.open).abs();
+    double range = c.high - c.low;
+    if (range == 0) return "Doji (Indecision) ⚖️";
+    if (body < range * 0.1) return "Doji (Indecision) ⚖️";
+    double lowerWick = math.min(c.open, c.close) - c.low;
+    double upperWick = c.high - math.max(c.open, c.close);
+    if (lowerWick > body * 2 && upperWick < body * 0.5) return "Hammer (Bullish) 🔨";
+    if (upperWick > body * 2 && lowerWick < body * 0.5) return "Shooting Star (Bearish) 🌠";
+    if (c.close > c.open && c.close > candles[candles.length-2].close) return "Green Momentum 🟢";
+    if (c.close < c.open && c.close < candles[candles.length-2].close) return "Red Momentum 🔴";
+    return "Normal Candle ➖";
+  }
+
+  // PRO Feature: AI Hindi Explanation
+  String generateAiReason(String command, double rsi, double weeklyRsi, String pattern, int score) {
+    String reason = "";
+    if (command.contains('BUY')) {
+      reason = "Bhai, RSI $rsi (Sasta hai) + Weekly Trend ${weeklyRsi < 50 ? 'Accha' : 'Average'} hai. Pattern: $pattern. Backtest: $score% safe. Isliye BUY kar!";
+    } else if (command.contains('SELL')) {
+      reason = "Bhai, RSI $rsi (Mehenga/Gir raha hai). Pattern: $pattern. Market risk me hai. Isliye SELL kar ya mat kharid!";
+    } else {
+      reason = "Bhai, RSI $rsi (Normal zone me hai). Pattern: $pattern. Koi clear signal nahi. Wait kar, jaldi mat kar!";
+    }
+    return reason;
+  }
+
   void generateCommand(Map<String, dynamic> stock) {
     double rsi = stock['rsi'] ?? 50.0;
+    double weeklyRsi = stock['weeklyRsi'] ?? 50.0;
     double price = stock['price'] ?? 0.0;
     double ma20 = stock['ma20'] ?? 0.0;
     int backtestScore = stock['backtestScore'] ?? 0;
+    String pattern = stock['pattern'] ?? '...';
+    
     String command = '';
     Color commandColor = Colors.grey;
-    String reason = '';
-    if (price <= 0) {
-      stock['command'] = '⏳ Loading...';
-      stock['commandColor'] = Colors.grey;
-      stock['commandReason'] = '';
-      return;
-    }
-    if (rsi < 30 && price > ma20 && backtestScore >= 70) {
+    
+    // Multi-Timeframe Logic
+    bool weeklyUptrend = weeklyRsi > 40 && weeklyRsi < 60; 
+    bool dailyUptrend = price > ma20;
+
+    if (rsi < 30 && dailyUptrend && backtestScore >= 60) {
       command = '🟢 STRONG BUY NOW!';
       commandColor = Colors.green;
-      reason = 'RSI ${rsi.toStringAsFixed(0)} (Sasta) + Uptrend + ${backtestScore}% safe';
-    } else if (rsi < 35 && price > ma20) {
+    } else if (rsi < 35 && (dailyUptrend || weeklyUptrend)) {
       command = '🟢 BUY NOW';
       commandColor = Colors.green;
-      reason = 'RSI ${rsi.toStringAsFixed(0)} + Uptrend';
-    } else if (rsi > 70) {
+    } else if (rsi > 70 || (price < ma20 && ma20 > 0)) {
       command = '🔴 SELL NOW!';
       commandColor = Colors.red;
-      reason = 'RSI ${rsi.toStringAsFixed(0)} (Mehenga)';
-    } else if (price < ma20 && ma20 > 0) {
-      command = '🔴 SELL NOW!';
-      commandColor = Colors.red;
-      reason = 'Downtrend (Price < MA20)';
     } else {
       command = '🟡 HOLD';
       commandColor = Colors.orange;
-      reason = 'Wait for clear signal';
     }
+
     String prev = stock['prevCommand'] ?? '';
     if (prev.isNotEmpty && prev != command && _notifReady) {
-      sendNotif('🤖 AI Update: ${stock['name']}', 'Naya command: $command\n$reason', 3000 + stocks.indexOf(stock));
+      sendNotif('🤖 AI Update: ${stock['name']}', 'Naya command: $command', 3000 + stocks.indexOf(stock));
     }
+
     stock['command'] = command;
     stock['commandColor'] = commandColor;
-    stock['commandReason'] = reason;
+    stock['commandReason'] = generateAiReason(command, rsi, weeklyRsi, pattern, backtestScore);
     stock['prevCommand'] = command;
   }
 
@@ -368,6 +369,20 @@ class _HomeScreenState extends State<HomeScreen> {
     return ((successCount / totalSignals) * 100).round();
   }
 
+  double calculateRSI(List<double> prices, int period) {
+    if (prices.length < period + 1) return 50.0;
+    double gainSum = 0, lossSum = 0;
+    for (int i = prices.length - period; i < prices.length; i++) {
+      double change = prices[i] - prices[i - 1];
+      if (change > 0) gainSum += change; else lossSum += change.abs();
+    }
+    double avgGain = gainSum / period;
+    double avgLoss = lossSum / period;
+    if (avgLoss == 0) return 100.0;
+    double rs = avgGain / avgLoss;
+    return 100 - (100 / (1 + rs));
+  }
+
   double calculateMA20(List<double> closes) {
     if (closes.length < 20) return closes.isEmpty ? 0 : closes.last;
     double sum = 0;
@@ -391,11 +406,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Color getAdviceColor(double rsi) {
-    if (rsi > 70) return Colors.red;
-    return Colors.green;
-  }
-
   void checkMarketStatus() {
     DateTime now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     int day = now.weekday;
@@ -403,15 +413,14 @@ class _HomeScreenState extends State<HomeScreen> {
     int openMinutes = 9 * 60 + 15;
     int closeMinutes = 15 * 60 + 30;
     bool wasOpen = isMarketOpen;
-    if (!mounted) return;
     if (day >= 1 && day <= 5 && totalMinutes >= openMinutes && totalMinutes <= closeMinutes) {
-      setState(() { isMarketOpen = true; marketStatus = 'Market Open 🟢'; });
+      _safeSetState(() { isMarketOpen = true; marketStatus = 'Market Open 🟢'; });
       if (!wasOpen && !_marketOpenNotified && _notifReady) {
         _marketOpenNotified = true;
         sendNotif('📊 Market Khul Gaya!', 'Abhi trading shuru karo. AI commands check karo.', 9999);
       }
     } else {
-      setState(() {
+      _safeSetState(() {
         isMarketOpen = false;
         if (day == 6 || day == 7) marketStatus = 'Weekend - Market Band 🔴';
         else if (totalMinutes < openMinutes) marketStatus = 'Abhi Khula Nahi (9:15 AM) 🔴';
@@ -430,7 +439,7 @@ class _HomeScreenState extends State<HomeScreen> {
       for (var stock in stocks) {
         if (!mounted) return;
         try {
-          final url = Uri.parse('https://query1.finance.yahoo.com/v8/finance/chart/${Uri.encodeComponent(stock['symbol'])}?interval=1d&range=3mo');
+          final url = Uri.parse('https://query1.finance.yahoo.com/v8/finance/chart/${Uri.encodeComponent(stock['symbol'])}?interval=1d&range=6mo');
           final response = await http.get(url, headers: {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 15));
           if (response.statusCode != 200) {
             if (stock['price'] == 0.0) _safeSetState(() => stock['signal'] = 'Error ❌');
@@ -444,18 +453,21 @@ class _HomeScreenState extends State<HomeScreen> {
           final List<dynamic> opens = quote['open'] ?? [];
           final List<dynamic> highs = quote['high'] ?? [];
           final List<dynamic> lows = quote['low'] ?? [];
-          final List<dynamic> volumes = quote['volume'] ?? [];
           final List<double> validCloses = closes.whereType<num>().map((e) => e.toDouble()).toList();
+          
+          // PRO: Weekly RSI
+          List<double> weeklyCloses = [];
+          for(int i=0; i<validCloses.length; i+=5) { if(i < validCloses.length) weeklyCloses.add(validCloses[i]); }
+          double weeklyRsi = calculateRSI(weeklyCloses, 14);
+
           final double rsi = calculateRSI(validCloses, 14);
           final double ma20 = calculateMA20(validCloses);
           final int backtestScore = calculateBacktestScore(validCloses, validCloses);
-          int currentVolume = 0;
-          for (int i = volumes.length - 1; i >= 0; i--) {
-            if (volumes[i] is num) { currentVolume = (volumes[i] as num).toInt(); break; }
-          }
+          
           String signal = 'HOLD 🟡';
           if (rsi < 30) signal = 'STRONG BUY 🟢';
           if (rsi > 70) signal = 'STRONG SELL 🔴';
+          
           final List<CandleData> candles = [];
           final int len = closes.length;
           final int start = len > 30 ? len - 30 : 0;
@@ -464,14 +476,28 @@ class _HomeScreenState extends State<HomeScreen> {
               candles.add(CandleData(x: (i - start).toDouble(), open: (opens[i] as num).toDouble(), close: (closes[i] as num).toDouble(), high: (highs[i] as num).toDouble(), low: (lows[i] as num).toDouble()));
             }
           }
+          
+          String pattern = detectPattern(candles);
+
+          // PRO: Market Mood
+          if (stock['symbol'] == '^NSEI' && validCloses.length > 1) {
+            double prevClose = validCloses[validCloses.length - 2];
+            double changePercent = ((price - prevClose) / prevClose) * 100;
+            if (changePercent > 1.0) { marketMood = 'GREED 🟢'; moodColor = Colors.green; }
+            else if (changePercent < -1.0) { marketMood = 'FEAR 🔴'; moodColor = Colors.red; }
+            else { marketMood = 'NEUTRAL 🟡'; moodColor = Colors.orange; }
+          }
+
           _safeSetState(() {
             stock['price'] = price;
             stock['rsi'] = rsi;
+            stock['weeklyRsi'] = weeklyRsi;
             stock['ma20'] = ma20;
-            stock['volume'] = currentVolume;
+            stock['volume'] = 0;
             stock['signal'] = signal;
             stock['candles'] = candles;
             stock['backtestScore'] = backtestScore;
+            stock['pattern'] = pattern;
             generateCommand(stock);
           });
         } catch (e) {
@@ -482,20 +508,6 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally {
       _fetching = false;
     }
-  }
-
-  double calculateRSI(List<double> prices, int period) {
-    if (prices.length < period + 1) return 50.0;
-    double gainSum = 0, lossSum = 0;
-    for (int i = prices.length - period; i < prices.length; i++) {
-      double change = prices[i] - prices[i - 1];
-      if (change > 0) gainSum += change; else lossSum += change.abs();
-    }
-    double avgGain = gainSum / period;
-    double avgLoss = lossSum / period;
-    if (avgLoss == 0) return 100.0;
-    double rs = avgGain / avgLoss;
-    return 100 - (100 / (1 + rs));
   }
 
   double get holdingsValue {
@@ -509,6 +521,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   double get totalPL => virtualBalance + holdingsValue - startingBalance;
   double get todayPL => virtualBalance + holdingsValue - sessionStartBalance;
+
+  // PRO: Smart Quantity Calculator
+  double calculateSmartQty(double price) {
+    double riskPerTrade = virtualBalance * 0.02;
+    double slDistance = price * 0.003;
+    double qty = riskPerTrade / slDistance;
+    if (qty < 1) return 1;
+    if (qty * price > virtualBalance) {
+      qty = virtualBalance / price;
+    }
+    return qty.floorToDouble();
+  }
 
   void _showPortfolioDetail() {
     showModalBottomSheet(
@@ -671,7 +695,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void quickBuy(String stockName, String symbol, double price) {
     if (!isMarketOpen) { showMotivationPopup(); return; }
     if (price <= 0) { showMsg('Price abhi load nahi hua, thoda wait karo.'); return; }
-    double qty = 1;
+    double qty = calculateSmartQty(price);
     double total = price * qty;
     if (total > virtualBalance) { showMsg('Wallet me ₹${total.toStringAsFixed(0)} nahi hai!'); return; }
     double targetPercent = getProfitTargetPercent();
@@ -684,8 +708,8 @@ class _HomeScreenState extends State<HomeScreen> {
       holdings[symbol] = {'qty': qty, 'avg': price, 'target': target, 'sl': sl, 'buyTime': DateTime.now().millisecondsSinceEpoch.toDouble()};
       trades.add({'type': 'BUY', 'stock': stockName, 'price': price, 'qty': qty, 'total': total, 'time': DateTime.now().toString().substring(0, 16), 'note': 'Auto BUY - ${getModeName()}'});
     });
-    showMsg('✅ BUY ho gaya! Target: ₹${target.toStringAsFixed(0)}, SL: ₹${sl.toStringAsFixed(0)}');
-    sendNotif('✅ BUY: $stockName', '$qty unit @ ₹${price.toStringAsFixed(0)}\nTarget: ₹${target.toStringAsFixed(0)} | SL: ₹${sl.toStringAsFixed(0)}', 5000 + stocks.indexWhere((s) => s['symbol'] == symbol));
+    showMsg('✅ BUY $qty units @ ₹${price.toStringAsFixed(0)} | Target: ₹${target.toStringAsFixed(0)}, SL: ₹${sl.toStringAsFixed(0)}');
+    sendNotif('✅ BUY: $stockName', '$qty units @ ₹${price.toStringAsFixed(0)}\nTarget: ₹${target.toStringAsFixed(0)} | SL: ₹${sl.toStringAsFixed(0)}', 5000 + stocks.indexWhere((s) => s['symbol'] == symbol));
   }
 
   void quickSell(String stockName, String symbol, double price) {
@@ -793,15 +817,11 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Row(children: [
           const Icon(Icons.trending_up, color: Color(0xFFD4AF37)),
           const SizedBox(width: 10),
-          const Expanded(child: Text('SHARE SAFER AI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+          const Expanded(child: Text('SHARE SAFER PRO', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: isMarketOpen ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: isMarketOpen ? Colors.green : Colors.red),
-            ),
-            child: Text(marketStatus, style: TextStyle(color: isMarketOpen ? Colors.green : Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(color: moodColor.withOpacity(0.2), borderRadius: BorderRadius.circular(10), border: Border.all(color: moodColor)),
+            child: Text(marketMood, style: TextStyle(color: moodColor, fontSize: 10, fontWeight: FontWeight.bold)),
           ),
         ]),
       ),
@@ -940,7 +960,7 @@ class _HomeScreenState extends State<HomeScreen> {
     int totalSellTrades = sellTrades.length;
     int winningTrades = sellTrades.where((t) => (t['profit'] as double) > 0).length;
     double winRate = totalSellTrades > 0 ? (winningTrades / totalSellTrades) * 100 : 0;
-    double totalProfit = sellTrades.fold<double>(0, (sum, t) => sum + (t['profit'] as double));
+    double totalProfit = sellTrades.fold(0, (sum, t) => sum + (t['profit'] as double));
     double avgProfit = totalSellTrades > 0 ? totalProfit / totalSellTrades : 0;
     double bestTrade = sellTrades.isEmpty ? 0 : sellTrades.map((t) => t['profit'] as double).reduce((a, b) => a > b ? a : b);
     double worstTrade = sellTrades.isEmpty ? 0 : sellTrades.map((t) => t['profit'] as double).reduce((a, b) => a < b ? a : b);
@@ -1049,14 +1069,14 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text("Namaste Bhai! Main tera AI Assistant hoon.", style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+        const Text("🤖 AI Assistant Pro", style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         const Text("Main tera portfolio analyze karke bataunga ki kya karna chahiye.", style: TextStyle(color: Colors.grey)),
         const SizedBox(height: 10),
         Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFFD4AF37).withOpacity(0.1), borderRadius: BorderRadius.circular(8)), child: Row(children: [
           const Icon(Icons.shield, color: Color(0xFFD4AF37)),
           const SizedBox(width: 10),
-          Expanded(child: Text('Mode: ${getModeName()} | SL: 0.3% | Auto Safety ON', style: const TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold))),
+          Expanded(child: Text('Mode: ${getModeName()} | Smart Qty ON | Multi-Timeframe ON', style: const TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold))),
         ])),
         const SizedBox(height: 20),
         GestureDetector(
@@ -1089,13 +1109,16 @@ class _HomeScreenState extends State<HomeScreen> {
         ...stocks.map((s) {
           String command = s['command'] ?? 'Loading...';
           Color commandColor = s['commandColor'] ?? Colors.grey;
-          String reason = s['commandReason'] ?? '';
+          String aiReason = s['commandReason'] ?? '';
+          String pattern = s['pattern'] ?? '';
           int backtestScore = s['backtestScore'] ?? 0;
           double ma20 = s['ma20'] ?? 0;
+          double weeklyRsi = s['weeklyRsi'] ?? 50;
           bool isHolding = holdings.containsKey(s['symbol']);
           bool isSell = command.contains('SELL');
           bool isBuy = command.contains('BUY');
           String holdTime = getActionAdvice(command, s['rsi'] ?? 50, isHolding);
+          double smartQty = calculateSmartQty(s['price'] ?? 1);
 
           return Container(
             margin: const EdgeInsets.only(bottom: 15),
@@ -1110,9 +1133,15 @@ class _HomeScreenState extends State<HomeScreen> {
               Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: commandColor.withOpacity(0.15), borderRadius: BorderRadius.circular(8)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(command, style: TextStyle(color: commandColor, fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 5),
-                Text(reason, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                Text('🧠 $aiReason', style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.4)),
                 const SizedBox(height: 5),
                 Text('⏱️ $holdTime', style: TextStyle(color: commandColor, fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 5),
+                Row(children: [
+                  Text('📊 Pattern: $pattern', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                  const SizedBox(width: 10),
+                  Text('📈 Weekly RSI: ${weeklyRsi.toStringAsFixed(0)}', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                ]),
                 const SizedBox(height: 5),
                 Row(children: [
                   const Text('RSI: ', style: TextStyle(color: Colors.grey, fontSize: 11)),
@@ -1125,6 +1154,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text('$backtestScore%', style: TextStyle(color: backtestScore >= 70 ? Colors.green : Colors.orange, fontSize: 11)),
                 ]),
               ])),
+              const SizedBox(height: 8),
+              Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.blue.withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
+                child: Text('💰 Smart Qty: $smartQty units (2% Risk)', style: const TextStyle(color: Colors.blue, fontSize: 12, fontWeight: FontWeight.bold))),
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: BlinkBox(
@@ -1304,6 +1336,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(s['name'], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 4),
           Text('Live • ₹${(s['price'] as double).toStringAsFixed(2)}', style: TextStyle(color: sigColor, fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(s['pattern'] ?? '', style: const TextStyle(color: Colors.grey, fontSize: 10)),
         ])),
       ])),
       Row(children: [

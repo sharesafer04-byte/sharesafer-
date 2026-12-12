@@ -44,8 +44,9 @@ Future<void> sendNotif(String title, String body, int id) async {
   );
   try {
     await notifPlugin.show(id, title, body, NotificationDetails(android: details));
+    debugPrint('✅ Notification sent: $title');
   } catch (e) {
-    debugPrint('Notification failed: $e');
+    debugPrint('❌ Notification error: $e');
   }
 }
 

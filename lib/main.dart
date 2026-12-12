@@ -11,10 +11,7 @@ Future<void> initNotifications() async {
   try {
     const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const InitializationSettings settings = InitializationSettings(android: androidSettings);
-    await notifPlugin.initialize(
-      settings,
-      onDidReceiveNotificationResponse: (NotificationResponse response) {},
-    );
+    await notifPlugin.initialize(settings);
     const AndroidNotificationChannel channel = AndroidNotificationChannel(
       'share_safer_channel',
       'Share Safer AI',
@@ -47,9 +44,9 @@ Future<void> sendNotif(String title, String body, int id) async {
   );
   try {
     await notifPlugin.show(id, title, body, NotificationDetails(android: details));
-    debugPrint('✅ Notification sent: $title');
+    debugPrint('Notification sent: $title');
   } catch (e) {
-    debugPrint('❌ Notification error: $e');
+    debugPrint('Notification error: $e');
   }
 }
 
@@ -989,13 +986,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _settingTile(Icons.shield, 'Safety', 'No real-money trading'),
       const SizedBox(height: 10),
       SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () { sendNotif('🔔 Test Notification', 'Agar ye dikh raha hai toh notification KAAM KAR RAHA hai! ✅', 7777); showMsg('Test notification bhej diya — phone check karo! 🔔'); }, icon: const Icon(Icons.notifications_active, color: Color(0xFFD4AF37)), label: const Text('🔔 Test Notification', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)), style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFD4AF37)), padding: const EdgeInsets.all(15)))),
-      const SizedBox(height: 8),
-      SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () async {
-        final enabled = await notifPlugin.areNotificationsEnabled();
-        String log = '';
-        await notifPlugin.debugPrintLastLog((byte) => log += String.fromCharCode(byte));
-        showMsg('🔍 Permission: $enabled | Native: ${log.isEmpty ? "no error" : log}');
-      }, icon: const Icon(Icons.search, color: Colors.cyan), label: const Text('🔍 Diagnose Notification', style: TextStyle(color: Colors.cyan)), style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.cyan), padding: const EdgeInsets.all(12)))),
       const SizedBox(height: 8),
       SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () { showMsg('📱 Phone ki Settings → Apps → Share Safer AI → Notifications → Allow karo 🔔'); }, icon: const Icon(Icons.settings_suggest, color: Colors.orange), label: const Text('🔧 Notification Settings Guide', style: TextStyle(color: Colors.orange)), style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.orange), padding: const EdgeInsets.all(12)))),
       const SizedBox(height: 15),

@@ -1,3 +1,4 @@
+
 name: Build Share Safer AI APK
 
 on:
@@ -10,6 +11,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,19 +29,19 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Setup Gradle for wrapper bootstrap
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.3'
-
-      - name: Generate missing Gradle wrapper files
+      - name: Generate Android Gradle wrapper if needed
         working-directory: android
         run: |
           echo "flutter.sdk=$FLUTTER_ROOT" > local.properties
-          gradle wrapper --gradle-version 8.3 --distribution-type all
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.3 --distribution-type all
+          fi
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Verify dependencies
+        run: flutter pub deps
 
       - name: Analyze Dart code
         run: flutter analyze --no-pub

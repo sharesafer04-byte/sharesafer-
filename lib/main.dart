@@ -30,7 +30,7 @@ Future<void> shareSaferFirebaseBackgroundHandler(RemoteMessage message) async {
 
 Future<void> initNotifications() async {
   try {
-    const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('ic_stat_notification');
     const InitializationSettings settings = InitializationSettings(android: androidSettings);
     await notifPlugin.initialize(
       settings,
@@ -86,22 +86,40 @@ Future<void> setupFirebaseMessaging() async {
   }
 }
 
-Future<void> sendNotif(String title, String body, int id) async {
+String? lastNotificationError;
+
+Future<bool> sendNotif(String title, String body, int id) async {
   const AndroidNotificationDetails details = AndroidNotificationDetails(
     'share_safer_channel',
     'Share Safer AI Alerts',
     channelDescription: 'AI signals, paper trades, target, stop-loss and daily reports',
+    icon: 'ic_stat_notification',
     importance: Importance.max,
     priority: Priority.high,
     enableVibration: true,
     playSound: true,
     category: AndroidNotificationCategory.status,
+    visibility: NotificationVisibility.public,
   );
   try {
+    // Ensure the channel exists before posting (important on Android 8+).
+    await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(shareSaferChannel);
+    final android = notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final enabled = await android?.areNotificationsEnabled();
+    if (enabled == false) {
+      lastNotificationError = 'Android app notifications are disabled.';
+      debugPrint(lastNotificationError);
+      return false;
+    }
     await notifPlugin.show(id, title, body, NotificationDetails(android: details), payload: title);
-    debugPrint('Notification sent: $title');
-  } catch (e) {
+    lastNotificationError = null;
+    debugPrint('Notification posted successfully: $title');
+    return true;
+  } catch (e, stack) {
+    lastNotificationError = e.toString();
     debugPrint('Notification error: $e');
+    debugPrintStack(stackTrace: stack);
+    return false;
   }
 }
 
@@ -1400,7 +1418,7 @@ class _HomeScreenState extends State<HomeScreen> {
       Slider(value: maxOpenPositions.toDouble(), min: 1, max: 5, divisions: 4, activeColor: const Color(0xFFD4AF37), label: '$maxOpenPositions', onChanged: (v) { setState(() => maxOpenPositions = v.round()); _saveState(); }),
       _settingTile(Icons.calendar_month, 'Demo test duration', '${demoStartAt == null ? 0 : DateTime.now().difference(demoStartAt!).inDays} / 30 days elapsed'),
       const SizedBox(height: 10),
-      SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () { sendNotif('🔔 Test Notification', 'Agar ye dikh raha hai toh notification KAAM KAR RAHA hai! ✅', 7777); showMsg('Test notification bhej diya — phone check karo! 🔔'); }, icon: const Icon(Icons.notifications_active, color: Color(0xFFD4AF37)), label: const Text('🔔 Test Notification', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)), style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFD4AF37)), padding: const EdgeInsets.all(15)))),
+      SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () async { final ok = await sendNotif('🔔 Share Safer AI Test', 'Test successful! Notifications are working on this phone. ✅', 7777); if (!mounted) return; showMsg(ok ? 'Notification post ho gaya. Notification shade check karo. 🔔' : 'Notification FAILED: ${lastNotificationError ?? 'Unknown error'}. App notification settings check karo.'); }, icon: const Icon(Icons.notifications_active, color: Color(0xFFD4AF37)), label: const Text('🔔 Test Notification', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)), style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFD4AF37)), padding: const EdgeInsets.all(15)))),
       const SizedBox(height: 8),
       SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () { showMsg('📱 Phone ki Settings → Apps → Share Safer AI → Notifications → Allow karo 🔔'); }, icon: const Icon(Icons.settings_suggest, color: Colors.orange), label: const Text('🔧 Notification Settings Guide', style: TextStyle(color: Colors.orange)), style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.orange), padding: const EdgeInsets.all(12)))),
       const SizedBox(height: 15),

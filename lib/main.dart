@@ -3,25 +3,42 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final FlutterLocalNotificationsPlugin notifPlugin = FlutterLocalNotificationsPlugin();
+const AndroidNotificationChannel shareSaferChannel = AndroidNotificationChannel(
+  'share_safer_channel',
+  'Share Safer AI Alerts',
+  description: 'AI signals, paper trades, target, stop-loss and daily reports',
+  importance: Importance.max,
+  playSound: true,
+  enableVibration: true,
+);
+
+// FCM calls this entry point in a separate isolate when a push arrives in background.
+@pragma('vm:entry-point')
+Future<void> shareSaferFirebaseBackgroundHandler(RemoteMessage message) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
+  debugPrint('Background FCM received: ${message.messageId}');
+  // FCM notification payloads are displayed automatically by Android in background.
+}
 
 Future<void> initNotifications() async {
   try {
     const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const InitializationSettings settings = InitializationSettings(android: androidSettings);
-    await notifPlugin.initialize(settings);
-    const AndroidNotificationChannel channel = AndroidNotificationChannel(
-      'share_safer_channel',
-      'Share Safer AI',
-      description: 'Trading alerts, target hit, SL hit aur daily reports',
-      importance: Importance.max,
+    await notifPlugin.initialize(
+      settings,
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        debugPrint('Local notification tapped: ${response.payload ?? ''}');
+      },
     );
-    await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(channel);
+    await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(shareSaferChannel);
   } catch (e) {
     debugPrint('Notification init failed: $e');
   }
@@ -29,24 +46,59 @@ Future<void> initNotifications() async {
 
 Future<void> requestPermission() async {
   try {
+    await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true, provisional: false);
     await notifPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
   } catch (e) {
     debugPrint('Permission request failed: $e');
   }
 }
 
+Future<void> setupFirebaseMessaging() async {
+  try {
+    FirebaseMessaging.onBackgroundMessage(shareSaferFirebaseBackgroundHandler);
+    await requestPermission();
+    final messaging = FirebaseMessaging.instance;
+    await messaging.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true);
+    final token = await messaging.getToken();
+    if (token != null && token.isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('share_safer_fcm_token', token);
+      debugPrint('Share Safer FCM token registered locally: $token');
+    }
+    messaging.onTokenRefresh.listen((token) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('share_safer_fcm_token', token);
+      debugPrint('Share Safer FCM token refreshed');
+    });
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+      final title = message.notification?.title ?? message.data['title']?.toString() ?? 'Share Safer AI Alert';
+      final body = message.notification?.body ?? message.data['body']?.toString() ?? 'A new trading alert is available.';
+      await sendNotif(title, body, DateTime.now().millisecondsSinceEpoch ~/ 1000);
+    });
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      debugPrint('FCM notification opened: ${message.messageId}');
+    });
+    final initialMessage = await messaging.getInitialMessage();
+    if (initialMessage != null) debugPrint('App opened from FCM notification: ${initialMessage.messageId}');
+  } catch (e, stack) {
+    debugPrint('Firebase Messaging setup failed: $e');
+    debugPrintStack(stackTrace: stack);
+  }
+}
+
 Future<void> sendNotif(String title, String body, int id) async {
   const AndroidNotificationDetails details = AndroidNotificationDetails(
     'share_safer_channel',
-    'Share Safer AI',
-    channelDescription: 'Trading alerts',
+    'Share Safer AI Alerts',
+    channelDescription: 'AI signals, paper trades, target, stop-loss and daily reports',
     importance: Importance.max,
     priority: Priority.high,
     enableVibration: true,
     playSound: true,
+    category: AndroidNotificationCategory.status,
   );
   try {
-    await notifPlugin.show(id, title, body, NotificationDetails(android: details));
+    await notifPlugin.show(id, title, body, NotificationDetails(android: details), payload: title);
     debugPrint('Notification sent: $title');
   } catch (e) {
     debugPrint('Notification error: $e');
@@ -104,6 +156,9 @@ void main() async {
     debugPrintStack(stackTrace: stack);
   }
   await initNotifications();
+  if (firebaseReady) {
+    await setupFirebaseMessaging();
+  }
   runApp(const ShareSaferApp());
 }
 
@@ -384,7 +439,6 @@ class _HomeScreenState extends State<HomeScreen> {
     sessionStartTime = DateTime.now();
     randomMotivation = motivationalMessages[DateTime.now().millisecondsSinceEpoch % motivationalMessages.length];
     _notifReady = true;
-    requestPermission();
     _initializeApp();
   }
 

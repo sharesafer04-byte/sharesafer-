@@ -253,6 +253,16 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _notifReady = false;
   bool _fetching = false;
   bool _stateLoaded = false;
+  // Phase 4-8: paper-only automation controls. Live broker execution is intentionally absent.
+  bool autoDemoEnabled = false;
+  bool emergencyStop = false;
+  double dailyMaxLossPercent = 2.0;
+  double riskPerTradePercent = 0.5;
+  int maxOpenPositions = 3;
+  DateTime? demoStartAt;
+  DateTime? _activeTradingDay;
+  double _dayStartEquity = 50000.0;
+  final Map<String, int> _lastProcessedFiveMinuteBar = {};
   static const String _storageKey = 'share_safer_demo_state_v2';
 
   Future<void> _loadSavedState() async {
@@ -265,6 +275,20 @@ class _HomeScreenState extends State<HomeScreen> {
       sessionStartBalance = (data['sessionStartBalance'] as num?)?.toDouble() ?? virtualBalance;
       sessionStartTime = DateTime.tryParse(data['sessionStartTime']?.toString() ?? '') ?? DateTime.now();
       _lastEodDay = (data['lastEodDay'] as num?)?.toInt() ?? 0;
+      autoDemoEnabled = data['autoDemoEnabled'] == true;
+      emergencyStop = data['emergencyStop'] == true;
+      dailyMaxLossPercent = (data['dailyMaxLossPercent'] as num?)?.toDouble() ?? 2.0;
+      riskPerTradePercent = (data['riskPerTradePercent'] as num?)?.toDouble() ?? 0.5;
+      maxOpenPositions = (data['maxOpenPositions'] as num?)?.toInt() ?? 3;
+      demoStartAt = DateTime.tryParse(data['demoStartAt']?.toString() ?? '') ?? DateTime.now();
+      _dayStartEquity = (data['dayStartEquity'] as num?)?.toDouble() ?? virtualBalance;
+      _activeTradingDay = DateTime.tryParse(data['activeTradingDay']?.toString() ?? '');
+      final processedBars = data['lastProcessedFiveMinuteBar'];
+      if (processedBars is Map) {
+        _lastProcessedFiveMinuteBar
+          ..clear()
+          ..addAll(processedBars.map((key, value) => MapEntry(key.toString(), (value as num).toInt())));
+      }
       final savedMode = (data['currentMode'] as num?)?.toInt() ?? 0;
       currentMode = TradingMode.values[savedMode.clamp(0, TradingMode.values.length - 1).toInt()];
 
@@ -320,6 +344,15 @@ class _HomeScreenState extends State<HomeScreen> {
         'sessionStartBalance': sessionStartBalance,
         'sessionStartTime': sessionStartTime?.toIso8601String(),
         'lastEodDay': _lastEodDay,
+        'autoDemoEnabled': autoDemoEnabled,
+        'emergencyStop': emergencyStop,
+        'dailyMaxLossPercent': dailyMaxLossPercent,
+        'riskPerTradePercent': riskPerTradePercent,
+        'maxOpenPositions': maxOpenPositions,
+        'demoStartAt': (demoStartAt ?? DateTime.now()).toIso8601String(),
+        'dayStartEquity': _dayStartEquity,
+        'activeTradingDay': _activeTradingDay?.toIso8601String(),
+        'lastProcessedFiveMinuteBar': _lastProcessedFiveMinuteBar,
         'currentMode': currentMode.index,
         'holdings': holdings,
         'trades': trades,
@@ -345,12 +378,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _initializeApp() async {
     await _loadSavedState();
     if (!mounted) return;
+    demoStartAt ??= DateTime.now();
     if (portfolioHistory.isEmpty) portfolioHistory.add(virtualBalance + holdingsValue);
     _safeSetState(() {});
     checkMarketStatus();
     await fetchMarketData();
     checkAutoExit();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) async {
+    _timer = Timer.periodic(const Duration(minutes: 5), (_) async {
       checkMarketStatus();
       await fetchMarketData();
       checkAutoExit();
@@ -372,20 +406,89 @@ class _HomeScreenState extends State<HomeScreen> {
         double sl = holdings[sym]!['sl'] ?? 0;
         double avg = holdings[sym]!['avg'] ?? 0;
         double qty = holdings[sym]!['qty'] ?? 0;
-        if (current > 0 && sl > 0 && current <= sl) {
+        double target = holdings[sym]!['target'] ?? 0;
+        final bool stopHit = current > 0 && sl > 0 && current <= sl;
+        final bool targetHit = current > 0 && target > 0 && current >= target;
+        if (stopHit || targetHit) {
           double total = current * qty;
           double profit = (current - avg) * qty;
           _safeSetState(() {
             virtualBalance += total;
             holdings.remove(sym);
-            trades.add({'type': 'SELL', 'stock': s['name'], 'price': current, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16), 'note': '🤖 AUTO-SELL (Safety Net)'});
+            trades.add({'type': 'SELL', 'stock': s['name'], 'price': current, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16), 'note': stopHit ? '🤖 DEMO AUTO-SELL (STOP LOSS)' : '🤖 DEMO AUTO-SELL (TARGET)'});
           });
           _saveState();
-          sendNotif('🤖 AUTO-SELL: ${s['name']}', 'Tu app band karke gaya tha, SL hit ho gaya. Mainne khud bech diya! ${profit >= 0 ? "Profit +₹" + profit.toStringAsFixed(0) : "Loss ₹" + profit.toStringAsFixed(0)}', 9000 + stocks.indexOf(s));
+          sendNotif('🤖 DEMO AUTO-SELL: ${s['name']}', '${stopHit ? 'Stop Loss' : 'Target'} triggered. Paper P/L: ${profit >= 0 ? '+' : ''}₹${profit.toStringAsFixed(0)}', 9000 + stocks.indexOf(s));
           if (mounted) showMsg('🤖 AUTO-SELL ${s['name']}: ₹${profit.toStringAsFixed(0)} — paisa safe!');
         }
       }
     }
+  }
+
+  double get currentEquity => virtualBalance + holdingsValue;
+
+  bool get dailyLossLimitReached {
+    final double limit = _dayStartEquity * dailyMaxLossPercent / 100;
+    return (_dayStartEquity - currentEquity) >= limit;
+  }
+
+  double _paperQuantity(double price, double stopPrice) {
+    if (price <= 0 || stopPrice <= 0 || stopPrice >= price) return 0;
+    final double riskCash = currentEquity * riskPerTradePercent / 100;
+    final double perUnitRisk = price - stopPrice;
+    if (perUnitRisk <= 0) return 0;
+    final double byRisk = riskCash / perUnitRisk;
+    final double byCash = virtualBalance / price;
+    return math.max(0.0, math.min(byRisk, byCash)).floorToDouble();
+  }
+
+  Future<void> _processFiveMinuteBars(Map<String, dynamic> stock) async {
+    if (!autoDemoEnabled || emergencyStop || !isMarketOpen || dailyLossLimitReached) return;
+    final String symbol = stock['symbol'].toString();
+    final List<double> closes = (stock['fiveMinuteCloses'] as List<double>? ?? <double>[]);
+    final List<int> times = (stock['fiveMinuteTimes'] as List<int>? ?? <int>[]);
+    if (closes.length < 30 || times.isEmpty) return;
+    final int barTime = times.last;
+    if (_lastProcessedFiveMinuteBar[symbol] == barTime) return;
+    _lastProcessedFiveMinuteBar[symbol] = barTime;
+
+    final double price = closes.last;
+    final double ema9 = calculateEMA(closes, 9);
+    final double ema20 = calculateEMA(closes, 20);
+    final double rsi = calculateRSI(closes, 14);
+    final bool bullish = price > ema20 && ema9 > ema20 && rsi >= 45 && rsi <= 68;
+    final bool bearish = price < ema20 || ema9 < ema20 || rsi >= 72;
+
+    if (holdings.containsKey(symbol)) {
+      final holding = holdings[symbol]!;
+      final double oldSl = (holding['sl'] ?? 0).toDouble();
+      final double candidate = price * 0.995;
+      if (candidate > oldSl && candidate < price) holding['sl'] = candidate;
+      if (bearish) {
+        final double qty = (holding['qty'] ?? 0).toDouble();
+        final double avg = (holding['avg'] ?? price).toDouble();
+        final double pnl = (price - avg) * qty;
+        virtualBalance += price * qty;
+        holdings.remove(symbol);
+        trades.add({'type':'SELL','stock':stock['name'],'price':price,'qty':qty,'total':price*qty,'profit':pnl,'time':DateTime.now().toString().substring(0,16),'note':'🤖 5M DEMO AUTO-SELL (trend exit)'});
+        await _saveState();
+        sendNotif('5M DEMO SELL: ${stock['name']}', 'Paper trade closed. P/L ${pnl >= 0 ? '+' : ''}₹${pnl.toStringAsFixed(0)}', 12000 + stocks.indexOf(stock));
+      }
+      return;
+    }
+
+    if (!bullish || holdings.length >= maxOpenPositions || trades.where((t) { final d = DateTime.tryParse(t['time']?.toString() ?? ''); final n = DateTime.now(); return t['type'] == 'BUY' && d != null && d.year == n.year && d.month == n.month && d.day == n.day; }).length >= 8) return;
+    final double stop = price * 0.99;
+    final double qty = _paperQuantity(price, stop);
+    if (qty < 1) return;
+    final double total = qty * price;
+    if (total > virtualBalance) return;
+    final double target = price * 1.02;
+    virtualBalance -= total;
+    holdings[symbol] = {'qty':qty,'avg':price,'target':target,'sl':stop,'buyTime':DateTime.now().millisecondsSinceEpoch.toDouble()};
+    trades.add({'type':'BUY','stock':stock['name'],'price':price,'qty':qty,'total':total,'time':DateTime.now().toString().substring(0,16),'note':'🤖 5M DEMO AUTO-BUY • risk sized'});
+    await _saveState();
+    sendNotif('5M DEMO BUY: ${stock['name']}', '$qty units @ ₹${price.toStringAsFixed(2)} • SL ₹${stop.toStringAsFixed(2)} • Target ₹${target.toStringAsFixed(2)}', 13000 + stocks.indexOf(stock));
   }
 
   void checkAlerts() {
@@ -398,7 +501,7 @@ class _HomeScreenState extends State<HomeScreen> {
         double avg = holdings[sym]!['avg'] ?? 0;
 
         if (current > sl && sl > 0) {
-          double newSl = current * 0.997;
+          double newSl = current * 0.995;
           if (newSl > sl) { holdings[sym]!['sl'] = newSl; sl = newSl; }
         }
 
@@ -417,6 +520,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       }
     }
+    _saveState();
     portfolioHistory.add(virtualBalance + holdingsValue);
     if (portfolioHistory.length > 120) portfolioHistory.removeAt(0);
   }
@@ -580,6 +684,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void checkMarketStatus() {
     DateTime now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    if (_activeTradingDay == null || _activeTradingDay != today) {
+      _activeTradingDay = today;
+      _dayStartEquity = currentEquity;
+      _saveState();
+    }
     int day = now.weekday;
     int totalMinutes = now.hour * 60 + now.minute;
     int openMinutes = 9 * 60 + 15;
@@ -688,6 +798,41 @@ class _HomeScreenState extends State<HomeScreen> {
           }
 
           String pattern = detectPattern(candles);
+          double executionPrice = price;
+
+          // Five-minute feed is used only for paper automation; Yahoo is unofficial and may delay/deny it.
+          try {
+            final intradayUri = Uri.parse('https://query1.finance.yahoo.com/v8/finance/chart/${Uri.encodeComponent(stock['symbol'])}?interval=5m&range=5d');
+            final intradayResponse = await http.get(intradayUri, headers: {'User-Agent':'Mozilla/5.0'}).timeout(const Duration(seconds: 12));
+            if (intradayResponse.statusCode == 200) {
+              final intradayJson = json.decode(intradayResponse.body);
+              final intradayResult = intradayJson['chart']?['result'];
+              if (intradayResult is List && intradayResult.isNotEmpty && intradayResult.first != null) {
+                final ir = intradayResult.first;
+                final iq = ir['indicators']?['quote']?[0];
+                final ic = (iq?['close'] as List?) ?? <dynamic>[];
+                final it = (ir['timestamp'] as List?) ?? <dynamic>[];
+                final List<double> fiveCloses = <double>[];
+                final List<int> fiveTimes = <int>[];
+                for (int j=0; j<ic.length && j<it.length; j++) {
+                  if (ic[j] is num && it[j] is num && (ic[j] as num).toDouble() > 0) {
+                    final int stamp = (it[j] as num).toInt();
+                    final int nowSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+                    // Ignore the still-forming five-minute candle to avoid look-ahead/partial-bar signals.
+                    if (stamp + 300 <= nowSeconds) {
+                      fiveCloses.add((ic[j] as num).toDouble());
+                      fiveTimes.add(stamp);
+                    }
+                  }
+                }
+                stock['fiveMinuteCloses'] = fiveCloses;
+                stock['fiveMinuteTimes'] = fiveTimes;
+                if (fiveCloses.isNotEmpty) { stock['fiveMinutePrice'] = fiveCloses.last; executionPrice = fiveCloses.last; }
+              }
+            }
+          } catch (intradayError) {
+            debugPrint('5m data unavailable for ${stock['symbol']}: $intradayError');
+          }
 
           if (stock['symbol'] == '^NSEI' && validCloses.length > 1) {
             double prevClose = validCloses[validCloses.length - 2];
@@ -698,12 +843,13 @@ class _HomeScreenState extends State<HomeScreen> {
           }
 
           _safeSetState(() {
-            stock['price'] = price; stock['rsi'] = rsi; stock['weeklyRsi'] = weeklyRsi;
+            stock['price'] = executionPrice; stock['rsi'] = rsi; stock['weeklyRsi'] = weeklyRsi;
             stock['ma20'] = ma20; stock['ema9'] = ema9; stock['ema20'] = ema20; stock['ema50'] = ema50; stock['macd'] = macd; stock['dataPoints'] = validCloses.length;
             stock['signal'] = signal; stock['candles'] = candles;
             stock['backtestScore'] = backtestScore; stock['pattern'] = pattern;
             generateCommand(stock);
           });
+          await _processFiveMinuteBars(stock);
         } catch (e) {
           debugPrint('Fetch error ${stock['symbol']}: $e');
           if (stock['price'] == 0.0) _safeSetState(() => stock['signal'] = 'Error ❌');
@@ -1040,6 +1186,13 @@ class _HomeScreenState extends State<HomeScreen> {
     double avgProfit = totalSellTrades > 0 ? totalProfit / totalSellTrades : 0;
     double bestTrade = sellTrades.isEmpty ? 0 : sellTrades.map((t) => t['profit'] as double).reduce((a, b) => a > b ? a : b);
     double worstTrade = sellTrades.isEmpty ? 0 : sellTrades.map((t) => t['profit'] as double).reduce((a, b) => a < b ? a : b);
+    double peak = portfolioHistory.isEmpty ? startingBalance : portfolioHistory.first;
+    double maxDrawdown = 0;
+    for (final value in portfolioHistory) {
+      if (value > peak) peak = value;
+      if (peak > 0) maxDrawdown = math.max(maxDrawdown, ((peak - value) / peak) * 100).toDouble();
+    }
+    final int demoDays = demoStartAt == null ? 0 : DateTime.now().difference(demoStartAt!).inDays.clamp(0, 30).toInt();
     return Container(margin: const EdgeInsets.only(bottom: 20), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(15)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('📊 Performance Analytics', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)), const SizedBox(height: 15),
@@ -1048,6 +1201,8 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(children: [Expanded(child: _analyticsBox('Best Trade', '₹${bestTrade.toStringAsFixed(0)}', Colors.green)), const SizedBox(width: 10), Expanded(child: _analyticsBox('Worst Trade', '₹${worstTrade.toStringAsFixed(0)}', Colors.red))]),
         const SizedBox(height: 10),
         Row(children: [Expanded(child: _analyticsBox('Total Trades', '$totalSellTrades', const Color(0xFFD4AF37))), const SizedBox(width: 10), Expanded(child: _analyticsBox('Total P/L', '₹${totalProfit.toStringAsFixed(0)}', totalProfit >= 0 ? Colors.green : Colors.red))]),
+        const SizedBox(height: 10),
+        Row(children: [Expanded(child: _analyticsBox('Max Drawdown', '${maxDrawdown.toStringAsFixed(2)}%', Colors.orange)), const SizedBox(width: 10), Expanded(child: _analyticsBox('30-Day Test', '$demoDays / 30 days', const Color(0xFFD4AF37)))]),
       ]));
   }
 
@@ -1153,7 +1308,30 @@ class _HomeScreenState extends State<HomeScreen> {
       _settingTile(Icons.account_balance_wallet, 'Account Mode', 'DEMO • Cash ₹${virtualBalance.toStringAsFixed(0)}'),
       _settingTile(Icons.access_time, 'Market Status', marketStatus),
       _settingTile(Icons.notifications, 'Notifications', 'Channel ON — Phone pe alert aayega 🔔'),
-      _settingTile(Icons.shield, 'Safety', 'No real-money trading'),
+      _settingTile(Icons.shield, 'Safety', 'DEMO ONLY • Broker execution is not connected'),
+      _settingTile(Icons.cloud_off, 'Cloud Automation', 'Not configured • App must be open and online'),
+      _settingTile(Icons.timer, 'Strategy Timeframe', '5-minute candles • Data provider may delay'),
+      SwitchListTile(
+        value: autoDemoEnabled,
+        activeColor: const Color(0xFFD4AF37),
+        title: const Text('Automatic Demo Trading', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        subtitle: const Text('Paper orders only • Off by default', style: TextStyle(color: Colors.grey, fontSize: 12)),
+        onChanged: (value) { setState(() => autoDemoEnabled = value && !emergencyStop); _saveState(); },
+      ),
+      SwitchListTile(
+        value: emergencyStop,
+        activeColor: Colors.red,
+        title: const Text('Emergency Stop', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+        subtitle: const Text('Immediately blocks new automatic demo entries', style: TextStyle(color: Colors.grey, fontSize: 12)),
+        onChanged: (value) { setState(() { emergencyStop = value; if (value) autoDemoEnabled = false; }); _saveState(); },
+      ),
+      _settingTile(Icons.security, 'Risk per trade', '${riskPerTradePercent.toStringAsFixed(1)}% of current demo equity'),
+      Slider(value: riskPerTradePercent, min: 0.25, max: 1.0, divisions: 3, activeColor: const Color(0xFFD4AF37), label: '${riskPerTradePercent.toStringAsFixed(2)}%', onChanged: (v) { setState(() => riskPerTradePercent = v); _saveState(); }),
+      _settingTile(Icons.warning_amber, 'Daily loss limit', '${dailyMaxLossPercent.toStringAsFixed(1)}% • ${dailyLossLimitReached ? 'LIMIT REACHED' : 'Within limit'}'),
+      Slider(value: dailyMaxLossPercent, min: 1, max: 5, divisions: 4, activeColor: const Color(0xFFD4AF37), label: '${dailyMaxLossPercent.toStringAsFixed(1)}%', onChanged: (v) { setState(() => dailyMaxLossPercent = v); _saveState(); }),
+      _settingTile(Icons.stacked_line_chart, 'Maximum open positions', '$maxOpenPositions'),
+      Slider(value: maxOpenPositions.toDouble(), min: 1, max: 5, divisions: 4, activeColor: const Color(0xFFD4AF37), label: '$maxOpenPositions', onChanged: (v) { setState(() => maxOpenPositions = v.round()); _saveState(); }),
+      _settingTile(Icons.calendar_month, 'Demo test duration', '${demoStartAt == null ? 0 : DateTime.now().difference(demoStartAt!).inDays} / 30 days elapsed'),
       const SizedBox(height: 10),
       SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () { sendNotif('🔔 Test Notification', 'Agar ye dikh raha hai toh notification KAAM KAR RAHA hai! ✅', 7777); showMsg('Test notification bhej diya — phone check karo! 🔔'); }, icon: const Icon(Icons.notifications_active, color: Color(0xFFD4AF37)), label: const Text('🔔 Test Notification', style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold)), style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFFD4AF37)), padding: const EdgeInsets.all(15)))),
       const SizedBox(height: 8),
@@ -1170,7 +1348,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _modeTile('Balanced (2%)', 'Thoda bada profit, safe', TradingMode.balanced),
       _modeTile('Aggressive (3%)', 'Bada profit, thoda risk', TradingMode.aggressive),
       const SizedBox(height: 20),
-      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: () { setState(() { virtualBalance = 50000.00; sessionStartBalance = 50000.00; sessionStartTime = DateTime.now(); trades.clear(); holdings.clear(); portfolioHistory.clear(); portfolioHistory.add(50000.0); _targetNotified.clear(); _slNotified.clear(); }); _saveState(); showMsg('Demo account reset! Wallet ₹50,000 par aa gaya.'); }, icon: const Icon(Icons.refresh), label: const Text('Reset Demo Account'), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black, padding: const EdgeInsets.all(15)))),
+      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: () { setState(() { virtualBalance = 50000.00; sessionStartBalance = 50000.00; sessionStartTime = DateTime.now(); demoStartAt = DateTime.now(); _dayStartEquity = 50000; autoDemoEnabled = false; emergencyStop = false; trades.clear(); holdings.clear(); _lastProcessedFiveMinuteBar.clear(); portfolioHistory.clear(); portfolioHistory.add(50000.0); _targetNotified.clear(); _slNotified.clear(); }); _saveState(); showMsg('Demo account reset! Wallet ₹50,000 par aa gaya.'); }, icon: const Icon(Icons.refresh), label: const Text('Reset Demo Account'), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4AF37), foregroundColor: Colors.black, padding: const EdgeInsets.all(15)))),
     ]));
   }
 

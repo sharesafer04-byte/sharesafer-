@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -88,8 +90,19 @@ class _BlinkBoxState extends State<BlinkBox> with SingleTickerProviderStateMixin
   }
 }
 
+bool firebaseReady = false;
+String? firebaseInitError;
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
+    firebaseReady = true;
+  } catch (e, stack) {
+    firebaseInitError = e.toString();
+    debugPrint('Firebase initialization failed: $e');
+    debugPrintStack(stackTrace: stack);
+  }
   await initNotifications();
   runApp(const ShareSaferApp());
 }

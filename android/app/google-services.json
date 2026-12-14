@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "55126450123",
+    "project_id": "share-safer-ai",
+    "storage_bucket": "share-safer-ai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:55126450123:android:23d3e1c5375c84367a604e",
+        "android_client_info": {
+          "package_name": "com.example.sharesafer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBmPM69rqUD3_2sawsRFJy0ZrpXUrCej04"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

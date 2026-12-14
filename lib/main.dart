@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 import 'firebase_options.dart';
 import 'package:http/http.dart' as http;
@@ -16,38 +17,42 @@ final FlutterLocalNotificationsPlugin notifPlugin = FlutterLocalNotificationsPlu
 String? latestFcmToken;
 String? fcmBackendStatus;
 
-Future<void> registerTokenWithBackend(String token) async {
-  try {
-    final callable = FirebaseFunctions.instanceFor(
-      region: 'asia-south1',
-    ).httpsCallable('registerDeviceToken');
-
-    await callable.call({
-      'token': token,
-      'platform': 'android',
-    });
-
-    fcmBackendStatus = 'Token registered successfully';
-    debugPrint('FCM BACKEND REGISTERED');
-  } catch (e) {
-    fcmBackendStatus = 'Backend error: $e';
-    debugPrint('FCM BACKEND ERROR: $e');
-  }
-}
-
 Future<void> saveAndRegisterFcmToken(String token) async {
   if (token.isEmpty) return;
 
-  latestFcmToken = token;
+  try {
+    // Automatically create anonymous account if needed.
+    final user = FirebaseAuth.instance.currentUser ??
+        (await FirebaseAuth.instance.signInAnonymously()).user;
 
-  final prefs = await SharedPreferences.getInstance();
+    if (user == null) {
+      throw Exception('Anonymous account not created');
+    }
 
-  await prefs.setString(
-    'share_safer_fcm_token',
-    token,
-  );
+    latestFcmToken = token;
 
-  await registerTokenWithBackend(token);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('share_safer_fcm_token', token);
+
+    // Save FCM token in Firestore.
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .collection('deviceTokens')
+        .doc('android')
+        .set({
+      'token': token,
+      'platform': 'android',
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    fcmBackendStatus = 'Token saved in Firestore successfully';
+    debugPrint('FCM TOKEN SAVED TO FIRESTORE');
+  } catch (e, stack) {
+    fcmBackendStatus = 'Firestore save failed: $e';
+    debugPrint('FCM TOKEN SAVE ERROR: $e');
+    debugPrintStack(stackTrace: stack);
+  }
 }
 const AndroidNotificationChannel shareSaferChannel = AndroidNotificationChannel(
   'share_safer_channel',
@@ -236,7 +241,18 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
+
     firebaseReady = true;
+
+    // Create anonymous account only once.
+    // Separate try/catch so a sign-in failure never blocks notifications.
+    try {
+      if (FirebaseAuth.instance.currentUser == null) {
+        await FirebaseAuth.instance.signInAnonymously();
+      }
+    } catch (e) {
+      debugPrint('Anonymous sign-in failed: $e');
+    }
   } catch (e, stack) {
     firebaseInitError = e.toString();
     debugPrint('Firebase initialization failed: $e');

@@ -20,6 +20,17 @@ String? fcmBackendStatus;
 Future<void> saveAndRegisterFcmToken(String token) async {
   if (token.isEmpty) return;
 
+  // Token is stored locally FIRST, so it is visible/copyable even if
+  // Firebase login or Firestore fails.
+  latestFcmToken = token;
+
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('share_safer_fcm_token', token);
+  } catch (e) {
+    debugPrint('Local token save failed: $e');
+  }
+
   try {
     // Automatically create anonymous account if needed.
     final user = FirebaseAuth.instance.currentUser ??
@@ -28,11 +39,6 @@ Future<void> saveAndRegisterFcmToken(String token) async {
     if (user == null) {
       throw Exception('Anonymous account not created');
     }
-
-    latestFcmToken = token;
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('share_safer_fcm_token', token);
 
     // Save FCM token in Firestore.
     await FirebaseFirestore.instance

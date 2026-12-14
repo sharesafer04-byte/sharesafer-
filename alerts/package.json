@@ -1,0 +1,11 @@
+{
+  "name": "share-safer-alerts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scheduled market scan that sends FCM push alerts (runs on GitHub Actions, no Cloud Functions needed)",
+  "main": "send_alerts.js",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  }
+}

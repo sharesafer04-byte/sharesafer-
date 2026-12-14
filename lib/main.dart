@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'firebase_options.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -54,26 +53,6 @@ Future<void> requestPermission() async {
   }
 }
 
-Future<void> registerTokenWithBackend(String token) async {
-  try {
-    final callable = FirebaseFunctions.instanceFor(
-      region: 'asia-south1',
-    ).httpsCallable('registerDeviceToken');
-
-    final result = await callable.call({
-      'token': token,
-      'platform': 'android',
-    });
-
-    debugPrint('FCM Backend Response: ${result.data}');
-  } on FirebaseFunctionsException catch (e) {
-    debugPrint('Backend Error: ${e.code} - ${e.message}');
-  } catch (e, stack) {
-    debugPrint('Backend Registration Error: $e');
-    debugPrintStack(stackTrace: stack);
-  }
-}
-
 Future<void> setupFirebaseMessaging() async {
   try {
     FirebaseMessaging.onBackgroundMessage(
@@ -90,6 +69,7 @@ Future<void> setupFirebaseMessaging() async {
       sound: true,
     );
 
+    // Get FCM device token
     final token = await messaging.getToken();
 
     if (token != null && token.isNotEmpty) {
@@ -100,9 +80,11 @@ Future<void> setupFirebaseMessaging() async {
         token,
       );
 
-      await registerTokenWithBackend(token);
+      debugPrint('SHARE SAFER FCM TOKEN: $token');
+      debugPrint('FCM TOKEN SAVED SUCCESSFULLY');
     }
 
+    // Handle refreshed FCM token
     messaging.onTokenRefresh.listen((newToken) async {
       final prefs = await SharedPreferences.getInstance();
 
@@ -111,9 +93,10 @@ Future<void> setupFirebaseMessaging() async {
         newToken,
       );
 
-      await registerTokenWithBackend(newToken);
+      debugPrint('NEW FCM TOKEN SAVED: $newToken');
     });
 
+    // Foreground notification
     FirebaseMessaging.onMessage.listen((message) async {
       final title = message.notification?.title ??
           message.data['title']?.toString() ??
@@ -141,6 +124,7 @@ Future<void> setupFirebaseMessaging() async {
     }
 
     debugPrint('Firebase Messaging setup completed');
+
   } catch (e, stack) {
     debugPrint('Firebase Messaging Error: $e');
     debugPrintStack(stackTrace: stack);

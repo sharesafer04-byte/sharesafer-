@@ -1,0 +1,8 @@
+[
+  { "name": "NIFTY 50", "symbol": "^NSEI" },
+  { "name": "BANK NIFTY", "symbol": "^NSEBANK" },
+  { "name": "RELIANCE", "symbol": "RELIANCE.NS" },
+  { "name": "TCS", "symbol": "TCS.NS" },
+  { "name": "INFOSYS", "symbol": "INFY.NS" },
+  { "name": "HDFC BANK", "symbol": "HDFCBANK.NS" }
+]

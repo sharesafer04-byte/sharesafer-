@@ -4,12 +4,51 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/services.dart';
 import 'firebase_options.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final FlutterLocalNotificationsPlugin notifPlugin = FlutterLocalNotificationsPlugin();
+
+String? latestFcmToken;
+String? fcmBackendStatus;
+
+Future<void> registerTokenWithBackend(String token) async {
+  try {
+    final callable = FirebaseFunctions.instanceFor(
+      region: 'asia-south1',
+    ).httpsCallable('registerDeviceToken');
+
+    await callable.call({
+      'token': token,
+      'platform': 'android',
+    });
+
+    fcmBackendStatus = 'Token registered successfully';
+    debugPrint('FCM BACKEND REGISTERED');
+  } catch (e) {
+    fcmBackendStatus = 'Backend error: $e';
+    debugPrint('FCM BACKEND ERROR: $e');
+  }
+}
+
+Future<void> saveAndRegisterFcmToken(String token) async {
+  if (token.isEmpty) return;
+
+  latestFcmToken = token;
+
+  final prefs = await SharedPreferences.getInstance();
+
+  await prefs.setString(
+    'share_safer_fcm_token',
+    token,
+  );
+
+  await registerTokenWithBackend(token);
+}
 const AndroidNotificationChannel shareSaferChannel = AndroidNotificationChannel(
   'share_safer_channel',
   'Share Safer AI Alerts',
@@ -73,27 +112,12 @@ Future<void> setupFirebaseMessaging() async {
     final token = await messaging.getToken();
 
     if (token != null && token.isNotEmpty) {
-      final prefs = await SharedPreferences.getInstance();
-
-      await prefs.setString(
-        'share_safer_fcm_token',
-        token,
-      );
-
-      debugPrint('SHARE SAFER FCM TOKEN: $token');
-      debugPrint('FCM TOKEN SAVED SUCCESSFULLY');
+      await saveAndRegisterFcmToken(token);
     }
 
     // Handle refreshed FCM token
     messaging.onTokenRefresh.listen((newToken) async {
-      final prefs = await SharedPreferences.getInstance();
-
-      await prefs.setString(
-        'share_safer_fcm_token',
-        newToken,
-      );
-
-      debugPrint('NEW FCM TOKEN SAVED: $newToken');
+      await saveAndRegisterFcmToken(newToken);
     });
 
     // Foreground notification
@@ -1438,6 +1462,61 @@ class _HomeScreenState extends State<HomeScreen> {
       _settingTile(Icons.account_balance_wallet, 'Account Mode', 'DEMO • Cash ₹${virtualBalance.toStringAsFixed(0)}'),
       _settingTile(Icons.access_time, 'Market Status', marketStatus),
       _settingTile(Icons.notifications, 'Notifications', 'Channel ON — Phone pe alert aayega 🔔'),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1C212E),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: const Color(0xFFD4AF37),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'FCM DEVICE TOKEN',
+              style: TextStyle(
+                color: Color(0xFFD4AF37),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SelectableText(
+              latestFcmToken ?? 'Token not available',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: latestFcmToken == null
+                    ? null
+                    : () {
+                        Clipboard.setData(
+                          ClipboardData(text: latestFcmToken!),
+                        );
+                        showMsg('FCM Token copied!');
+                      },
+                icon: const Icon(Icons.copy),
+                label: const Text('COPY FCM TOKEN'),
+              ),
+            ),
+            Text(
+              fcmBackendStatus ?? 'Backend registration pending',
+              style: const TextStyle(
+                color: Colors.grey,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
       _settingTile(Icons.shield, 'Safety', 'DEMO ONLY • Broker execution is not connected'),
       _settingTile(Icons.cloud_off, 'Cloud Automation', 'Not configured • App must be open and online'),
       _settingTile(Icons.timer, 'Strategy Timeframe', '5-minute candles • Data provider may delay'),

@@ -1,0 +1,16 @@
+{
+  "name": "share-safer-functions",
+  "description": "Firebase backend for Share Safer AI",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "lint": "node --check index.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.3.0"
+  }
+}

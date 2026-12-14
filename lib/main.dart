@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'firebase_options.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -53,35 +54,95 @@ Future<void> requestPermission() async {
   }
 }
 
+Future<void> registerTokenWithBackend(String token) async {
+  try {
+    final callable = FirebaseFunctions.instanceFor(
+      region: 'asia-south1',
+    ).httpsCallable('registerDeviceToken');
+
+    final result = await callable.call({
+      'token': token,
+      'platform': 'android',
+    });
+
+    debugPrint('FCM Backend Response: ${result.data}');
+  } on FirebaseFunctionsException catch (e) {
+    debugPrint('Backend Error: ${e.code} - ${e.message}');
+  } catch (e, stack) {
+    debugPrint('Backend Registration Error: $e');
+    debugPrintStack(stackTrace: stack);
+  }
+}
+
 Future<void> setupFirebaseMessaging() async {
   try {
-    FirebaseMessaging.onBackgroundMessage(shareSaferFirebaseBackgroundHandler);
+    FirebaseMessaging.onBackgroundMessage(
+      shareSaferFirebaseBackgroundHandler,
+    );
+
     await requestPermission();
+
     final messaging = FirebaseMessaging.instance;
-    await messaging.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true);
+
+    await messaging.setForegroundNotificationPresentationOptions(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
     final token = await messaging.getToken();
+
     if (token != null && token.isNotEmpty) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('share_safer_fcm_token', token);
-      debugPrint('Share Safer FCM token registered locally: $token');
+
+      await prefs.setString(
+        'share_safer_fcm_token',
+        token,
+      );
+
+      await registerTokenWithBackend(token);
     }
-    messaging.onTokenRefresh.listen((token) async {
+
+    messaging.onTokenRefresh.listen((newToken) async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('share_safer_fcm_token', token);
-      debugPrint('Share Safer FCM token refreshed');
+
+      await prefs.setString(
+        'share_safer_fcm_token',
+        newToken,
+      );
+
+      await registerTokenWithBackend(newToken);
     });
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
-      final title = message.notification?.title ?? message.data['title']?.toString() ?? 'Share Safer AI Alert';
-      final body = message.notification?.body ?? message.data['body']?.toString() ?? 'A new trading alert is available.';
-      await sendNotif(title, body, DateTime.now().millisecondsSinceEpoch ~/ 1000);
+
+    FirebaseMessaging.onMessage.listen((message) async {
+      final title = message.notification?.title ??
+          message.data['title']?.toString() ??
+          'Share Safer AI Alert';
+
+      final body = message.notification?.body ??
+          message.data['body']?.toString() ??
+          'A new trading alert is available.';
+
+      await sendNotif(
+        title,
+        body,
+        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      );
     });
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-      debugPrint('FCM notification opened: ${message.messageId}');
+
+    FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      debugPrint('Notification opened: ${message.messageId}');
     });
+
     final initialMessage = await messaging.getInitialMessage();
-    if (initialMessage != null) debugPrint('App opened from FCM notification: ${initialMessage.messageId}');
+
+    if (initialMessage != null) {
+      debugPrint('App opened from notification');
+    }
+
+    debugPrint('Firebase Messaging setup completed');
   } catch (e, stack) {
-    debugPrint('Firebase Messaging setup failed: $e');
+    debugPrint('Firebase Messaging Error: $e');
     debugPrintStack(stackTrace: stack);
   }
 }

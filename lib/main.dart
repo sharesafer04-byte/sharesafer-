@@ -430,6 +430,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _notifReady = false;
   bool _fetching = false;
   bool _stateLoaded = false;
+  final Map<String, int> _lastExitMs = {};
+  String _lastCloudSig = '';
   // Phase 4-8: paper-only automation controls. Live broker execution is intentionally absent.
   bool autoDemoEnabled = false;
   bool emergencyStop = false;
@@ -512,8 +514,42 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // Copies open positions (target / stop loss) to Firestore so the GitHub backend
+  // can send a push even when the app is closed. Only informational, no orders.
+  Future<void> _syncHoldingsToCloud() async {
+    try {
+      if (!firebaseReady) return;
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+      final Map<String, dynamic> out = {};
+      holdings.forEach((sym, h) {
+        final stock = stocks.firstWhere((s) => s['symbol'] == sym, orElse: () => <String, dynamic>{});
+        out[sym.replaceAll('.', '_').replaceAll('^', 'IDX_')] = {
+          'symbol': sym,
+          'name': (stock['name'] ?? sym).toString(),
+          'qty': (h['qty'] ?? 0).toDouble(),
+          'avg': (h['avg'] ?? 0).toDouble(),
+          'target': (h['target'] ?? 0).toDouble(),
+          'sl': (h['sl'] ?? 0).toDouble(),
+        };
+      });
+      final sig = jsonEncode(out);
+      if (sig == _lastCloudSig) return;
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('deviceTokens')
+          .doc('android')
+          .set({'holdings': out, 'holdingsUpdatedAt': FieldValue.serverTimestamp()}, SetOptions(mergeFields: ['holdings', 'holdingsUpdatedAt']));
+      _lastCloudSig = sig;
+    } catch (e) {
+      debugPrint('Holdings cloud sync failed: $e');
+    }
+  }
+
   Future<void> _saveState() async {
     if (!_stateLoaded) return;
+    unawaited(_syncHoldingsToCloud());
     try {
       final prefs = await SharedPreferences.getInstance();
       final payload = <String, dynamic>{
@@ -591,6 +627,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _safeSetState(() {
             virtualBalance += total;
             holdings.remove(sym);
+            _lastExitMs[sym] = DateTime.now().millisecondsSinceEpoch;
             trades.add({'type': 'SELL', 'stock': s['name'], 'price': current, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16), 'note': stopHit ? '🤖 DEMO AUTO-SELL (STOP LOSS)' : '🤖 DEMO AUTO-SELL (TARGET)'});
           });
           _saveState();
@@ -632,15 +669,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final double ema9 = calculateEMA(closes, 9);
     final double ema20 = calculateEMA(closes, 20);
     final double rsi = calculateRSI(closes, 14);
-    final bool bullish = price > ema20 && ema9 > ema20 && rsi >= 45 && rsi <= 68;
-    final bool bearish = price < ema20 || ema9 < ema20 || rsi >= 72;
+    final bool bullish = price > ema20 && ema9 > ema20 * 1.001 && rsi >= 45 && rsi <= 68;
+    // Trend exit only on a clear breakdown (not a tiny dip), so trades are not closed by noise.
+    final bool bearish = (price < ema20 * 0.997 && ema9 < ema20) || rsi >= 75;
+    final int nowMs = DateTime.now().millisecondsSinceEpoch;
 
     if (holdings.containsKey(symbol)) {
       final holding = holdings[symbol]!;
       final double oldSl = (holding['sl'] ?? 0).toDouble();
       final double candidate = price * 0.995;
       if (candidate > oldSl && candidate < price) holding['sl'] = candidate;
-      if (bearish) {
+      final double heldMs = nowMs - (holding['buyTime'] ?? 0).toDouble();
+      // Minimum 30 minutes hold before a trend exit. Stop Loss still protects the trade.
+      if (bearish && heldMs >= 30 * 60 * 1000) {
+        _lastExitMs[symbol] = nowMs;
         final double qty = (holding['qty'] ?? 0).toDouble();
         final double avg = (holding['avg'] ?? price).toDouble();
         final double pnl = (price - avg) * qty;
@@ -653,6 +695,8 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
+    // 30 minute cooldown after an exit on the same stock.
+    if (nowMs - (_lastExitMs[symbol] ?? 0) < 30 * 60 * 1000) return;
     if (!bullish || holdings.length >= maxOpenPositions || trades.where((t) { final d = DateTime.tryParse(t['time']?.toString() ?? ''); final n = DateTime.now(); return t['type'] == 'BUY' && d != null && d.year == n.year && d.month == n.month && d.day == n.day; }).length >= 8) return;
     final double stop = price * 0.99;
     final double qty = _paperQuantity(price, stop);

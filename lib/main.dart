@@ -623,9 +623,10 @@ class _HomeScreenState extends State<HomeScreen> {
         final bool targetHit = current > 0 && target > 0 && current >= target;
         if (stopHit || targetHit) {
           double total = current * qty;
-          double profit = (current - avg) * qty;
+          final double sellCost = total * tradeCostPercent / 100;
+          double profit = (current - avg) * qty - sellCost - (holdings[sym]!['buyCost'] ?? 0);
           _safeSetState(() {
-            virtualBalance += total;
+            virtualBalance += total - sellCost;
             holdings.remove(sym);
             _lastExitMs[sym] = DateTime.now().millisecondsSinceEpoch;
             trades.add({'type': 'SELL', 'stock': s['name'], 'price': current, 'qty': qty, 'total': total, 'profit': profit, 'time': DateTime.now().toString().substring(0, 16), 'note': stopHit ? '🤖 DEMO AUTO-SELL (STOP LOSS)' : '🤖 DEMO AUTO-SELL (TARGET)'});
@@ -655,6 +656,69 @@ class _HomeScreenState extends State<HomeScreen> {
     return math.max(0.0, math.min(byRisk, byCash)).floorToDouble();
   }
 
+  // ---- Assistant brain: filters that make the paper strategy more careful ----
+  static const double tradeCostPercent = 0.05; // brokerage + taxes + slippage, per side (demo estimate)
+
+  int _istMinutes() {
+    final n = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+    return n.hour * 60 + n.minute;
+  }
+
+  // No new entries in the first 15 minutes (09:15-09:30) and the last 30 minutes (after 15:00).
+  bool get _entryTimeOk {
+    final m = _istMinutes();
+    return m >= 9 * 60 + 30 && m <= 15 * 60;
+  }
+
+  // ATR-like measure: average absolute move of the last 14 five-minute bars.
+  double _atrProxy(List<double> closes) {
+    if (closes.length < 15) return 0;
+    double sum = 0;
+    for (int i = closes.length - 14; i < closes.length; i++) {
+      sum += (closes[i] - closes[i - 1]).abs();
+    }
+    return sum / 14;
+  }
+
+  // Block new entries when NIFTY is in a clear intraday downtrend or the mood is FEAR.
+  bool get _marketTrendOk {
+    if (marketMood.contains('FEAR')) return false;
+    final idx = stocks.firstWhere((s) => s['symbol'] == '^NSEI', orElse: () => <String, dynamic>{});
+    final closes = (idx['fiveMinuteCloses'] as List<double>? ?? <double>[]);
+    if (closes.length < 30) return true;
+    final p = closes.last;
+    final e9 = calculateEMA(closes, 9);
+    final e20 = calculateEMA(closes, 20);
+    return !(p < e20 && e9 < e20);
+  }
+
+  // Last bar volume must be at least the average of the previous 20 bars (skipped when no volume data, e.g. indices).
+  bool _volumeConfirmed(List<double> vols) {
+    if (vols.length < 22) return true;
+    double sum = 0;
+    for (int i = vols.length - 21; i < vols.length - 1; i++) {
+      sum += vols[i];
+    }
+    final avg = sum / 20;
+    if (avg <= 0) return true;
+    return vols.last >= avg;
+  }
+
+  // Self-learning: pause a stock when its last auto trades (last 7 days, min 5) won less than 30%.
+  bool _symbolPaused(String name) {
+    final cutoff = DateTime.now().subtract(const Duration(days: 7));
+    final closed = trades.where((t) {
+      if (t['type'] != 'SELL' || t['stock'] != name) return false;
+      if (!(t['note']?.toString() ?? '').contains('AUTO')) return false;
+      final d = DateTime.tryParse(t['time']?.toString() ?? '');
+      return d != null && d.isAfter(cutoff);
+    }).toList();
+    if (closed.length < 5) return false;
+    final recent = closed.length > 10 ? closed.sublist(closed.length - 10) : closed;
+    final wins = recent.where((t) => ((t['profit'] as num?)?.toDouble() ?? 0) > 0).length;
+    return wins / recent.length < 0.3;
+  }
+
   Future<void> _processFiveMinuteBars(Map<String, dynamic> stock) async {
     if (!autoDemoEnabled || emergencyStop || !isMarketOpen || dailyLossLimitReached) return;
     final String symbol = stock['symbol'].toString();
@@ -677,7 +741,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (holdings.containsKey(symbol)) {
       final holding = holdings[symbol]!;
       final double oldSl = (holding['sl'] ?? 0).toDouble();
-      final double candidate = price * 0.995;
+      final double candidate = price - (holding['risk'] ?? price * 0.005);
       if (candidate > oldSl && candidate < price) holding['sl'] = candidate;
       final double heldMs = nowMs - (holding['buyTime'] ?? 0).toDouble();
       // Minimum 30 minutes hold before a trend exit. Stop Loss still protects the trade.
@@ -685,8 +749,9 @@ class _HomeScreenState extends State<HomeScreen> {
         _lastExitMs[symbol] = nowMs;
         final double qty = (holding['qty'] ?? 0).toDouble();
         final double avg = (holding['avg'] ?? price).toDouble();
-        final double pnl = (price - avg) * qty;
-        virtualBalance += price * qty;
+        final double sellCost = price * qty * tradeCostPercent / 100;
+        final double pnl = (price - avg) * qty - sellCost - (holding['buyCost'] ?? 0);
+        virtualBalance += price * qty - sellCost;
         holdings.remove(symbol);
         trades.add({'type':'SELL','stock':stock['name'],'price':price,'qty':qty,'total':price*qty,'profit':pnl,'time':DateTime.now().toString().substring(0,16),'note':'🤖 5M DEMO AUTO-SELL (trend exit)'});
         await _saveState();
@@ -697,15 +762,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // 30 minute cooldown after an exit on the same stock.
     if (nowMs - (_lastExitMs[symbol] ?? 0) < 30 * 60 * 1000) return;
+    if (!_entryTimeOk || !_marketTrendOk || _symbolPaused(stock['name'].toString())) return;
+    if (!_volumeConfirmed((stock['fiveMinuteVolumes'] as List<double>? ?? <double>[]))) return;
     if (!bullish || holdings.length >= maxOpenPositions || trades.where((t) { final d = DateTime.tryParse(t['time']?.toString() ?? ''); final n = DateTime.now(); return t['type'] == 'BUY' && d != null && d.year == n.year && d.month == n.month && d.day == n.day; }).length >= 8) return;
-    final double stop = price * 0.99;
+    final double atr = _atrProxy(closes);
+    final double risk = (atr > 0 ? atr * 2 : price * 0.01).clamp(price * 0.005, price * 0.015).toDouble();
+    final double stop = price - risk;
     final double qty = _paperQuantity(price, stop);
     if (qty < 1) return;
     final double total = qty * price;
-    if (total > virtualBalance) return;
-    final double target = price * 1.02;
-    virtualBalance -= total;
-    holdings[symbol] = {'qty':qty,'avg':price,'target':target,'sl':stop,'buyTime':DateTime.now().millisecondsSinceEpoch.toDouble()};
+    final double buyCost = total * tradeCostPercent / 100;
+    if (total + buyCost > virtualBalance) return;
+    final double target = price + risk * 2;
+    virtualBalance -= total + buyCost;
+    holdings[symbol] = {'qty':qty,'avg':price,'target':target,'sl':stop,'buyTime':DateTime.now().millisecondsSinceEpoch.toDouble(),'risk':risk,'buyCost':buyCost};
     trades.add({'type':'BUY','stock':stock['name'],'price':price,'qty':qty,'total':total,'time':DateTime.now().toString().substring(0,16),'note':'🤖 5M DEMO AUTO-BUY • risk sized'});
     await _saveState();
     sendNotif('5M DEMO BUY: ${stock['name']}', '$qty units @ ₹${price.toStringAsFixed(2)} • SL ₹${stop.toStringAsFixed(2)} • Target ₹${target.toStringAsFixed(2)}', 13000 + stocks.indexOf(stock));
@@ -721,7 +791,7 @@ class _HomeScreenState extends State<HomeScreen> {
         double avg = holdings[sym]!['avg'] ?? 0;
 
         if (current > sl && sl > 0) {
-          double newSl = current * 0.995;
+          double newSl = current - (holdings[sym]!['risk'] ?? current * 0.005);
           if (newSl > sl) { holdings[sym]!['sl'] = newSl; sl = newSl; }
         }
 
@@ -1032,8 +1102,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 final iq = ir['indicators']?['quote']?[0];
                 final ic = (iq?['close'] as List?) ?? <dynamic>[];
                 final it = (ir['timestamp'] as List?) ?? <dynamic>[];
+                final iv = (iq?['volume'] as List?) ?? <dynamic>[];
                 final List<double> fiveCloses = <double>[];
                 final List<int> fiveTimes = <int>[];
+                final List<double> fiveVolumes = <double>[];
                 for (int j=0; j<ic.length && j<it.length; j++) {
                   if (ic[j] is num && it[j] is num && (ic[j] as num).toDouble() > 0) {
                     final int stamp = (it[j] as num).toInt();
@@ -1042,11 +1114,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     if (stamp + 300 <= nowSeconds) {
                       fiveCloses.add((ic[j] as num).toDouble());
                       fiveTimes.add(stamp);
+                      fiveVolumes.add(j < iv.length && iv[j] is num ? (iv[j] as num).toDouble() : 0.0);
                     }
                   }
                 }
                 stock['fiveMinuteCloses'] = fiveCloses;
                 stock['fiveMinuteTimes'] = fiveTimes;
+                stock['fiveMinuteVolumes'] = fiveVolumes;
                 if (fiveCloses.isNotEmpty) { stock['fiveMinutePrice'] = fiveCloses.last; executionPrice = fiveCloses.last; }
               }
             }

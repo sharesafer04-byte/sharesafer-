@@ -1,0 +1,44 @@
+name: Assistant 24x7
+
+on:
+  schedule:
+    # Every 30 minutes, all day, every day (UTC). The script decides by IST time what is due.
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_job:
+        description: 'Send one job right now (for testing)'
+        type: choice
+        default: none
+        options:
+          - none
+          - premarket
+          - review
+          - shortlist
+          - events
+
+concurrency:
+  group: assistant-24x7
+  cancel-in-progress: false
+
+jobs:
+  assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        working-directory: alerts
+        run: npm install --no-audit --no-fund
+
+      - name: Run assistant
+        working-directory: alerts
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FORCE_JOB: ${{ github.event.inputs.force_job == 'none' && '' || github.event.inputs.force_job }}
+        run: node daily_assistant.js

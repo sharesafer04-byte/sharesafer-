@@ -57,7 +57,12 @@ async function getTokens(db) {
     const token = doc.get('token');
     if (typeof token === 'string' && token && !seen.has(token)) {
       seen.add(token);
-      out.push({ token, ref: doc.ref });
+      out.push({
+        token,
+        ref: doc.ref,
+        holdings: doc.get('holdings') || {},
+        alertSent: doc.get('alertSent') || {},
+      });
     }
   });
   return out;
@@ -85,6 +90,66 @@ async function sendToAll(tokens, title, body, data = {}) {
   }
 }
 
+
+// Paper-trade alerts: the app copies open positions (target / stop loss) to Firestore.
+// Here we compare them with the live price and push a message, even if the app is closed.
+// Informational only. The app itself closes the paper trade when it is opened again.
+async function checkHoldings(tokens) {
+  const priceCache = {};
+  for (const t of tokens) {
+    const entries = Object.entries(t.holdings || {});
+    const sent = { ...(t.alertSent || {}) };
+    let changed = false;
+
+    for (const key of Object.keys(sent)) {
+      if (!t.holdings || !t.holdings[key]) { delete sent[key]; changed = true; }
+    }
+
+    for (const [key, h] of entries) {
+      if (!h || !h.symbol) continue;
+      try {
+        if (priceCache[h.symbol] === undefined) {
+          const r = await fetchChart(h.symbol);
+          const p = r && r.meta && r.meta.regularMarketPrice;
+          priceCache[h.symbol] = typeof p === 'number' && p > 0 ? p : null;
+          await new Promise((res) => setTimeout(res, 500));
+        }
+        const price = priceCache[h.symbol];
+        if (!price) continue;
+
+        const qty = Number(h.qty) || 0;
+        const avg = Number(h.avg) || 0;
+        const target = Number(h.target) || 0;
+        const sl = Number(h.sl) || 0;
+        const name = h.name || h.symbol;
+
+        let kind = null;
+        if (target > 0 && price >= target) kind = 'TARGET';
+        else if (sl > 0 && price <= sl) kind = 'SL';
+
+        if (!kind) {
+          if (sent[key]) { delete sent[key]; changed = true; }
+          continue;
+        }
+        const marker = `${kind}:${kind === 'TARGET' ? target : sl}`;
+        if (sent[key] === marker) continue; // already alerted for this level
+
+        const pl = (price - avg) * qty;
+        const plText = `${pl >= 0 ? '+' : ''}₹${pl.toFixed(0)}`;
+        const title = kind === 'TARGET' ? `🎯 TARGET HIT: ${name}` : `⚡ STOP LOSS: ${name}`;
+        const body = `Price ₹${price.toFixed(2)} | Paper P/L ${plText}. App kholo, demo trade band ho jayega.`;
+        await sendToAll([t], title, body, { symbol: h.symbol, kind });
+        sent[key] = marker;
+        changed = true;
+      } catch (e) {
+        console.error(`Holding check ${h.symbol}: ${e.message}`);
+      }
+    }
+
+    if (changed) await t.ref.update({ alertSent: sent }).catch(() => {});
+  }
+}
+
 (async () => {
   const db = initAdmin();
   const tokens = await getTokens(db);
@@ -99,6 +164,8 @@ async function sendToAll(tokens, title, body, data = {}) {
     console.log('Outside market hours (Mon-Fri 09:15-15:30 IST). Nothing to do.');
     return;
   }
+
+  await checkHoldings(tokens);
 
   const watchlist = JSON.parse(fs.readFileSync(path.join(__dirname, 'watchlist.json'), 'utf8'));
   const stateCol = db.collection('alertState');

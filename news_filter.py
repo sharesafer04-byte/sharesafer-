@@ -1,13 +1,12 @@
 import os, requests
 import feedparser
-import google.generativeai as genai
+from google import genai
 
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY")
 TG_TOKEN   = os.environ.get("TELEGRAM_TOKEN")
 TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 
-genai.configure(api_key=GEMINI_KEY)
-model = genai.GenerativeModel('gemini-1.5-flash')
+client = genai.Client(api_key=GEMINI_KEY)
 
 def get_news():
     url = ("https://news.google.com/rss/search?"
@@ -27,7 +26,11 @@ one word - BULLISH, BEARISH, or NEUTRAL. Then 2-3 bullet points in Hinglish
 
 HEADLINES:
 {news}"""
-    return model.generate_content(prompt).text
+    response = client.models.generate_content(
+        model='gemini-2.0-flash',
+        contents=prompt
+    )
+    return response.text
 
 def send_telegram(msg):
     requests.post(

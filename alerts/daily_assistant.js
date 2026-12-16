@@ -13,7 +13,7 @@ const admin = require('firebase-admin');
 const { analyze } = require('./signals');
 
 const CHANNEL_ID = 'share_safer_channel';
-const FORCE_JOB = (process.env.FORCE_JOB || '').trim();
+const FORCE_JOB = (process.env.FORCE_JOB || '').trim().replace(/^none$/i, '');
 const EVENT_THRESHOLD = Number(process.env.EVENT_THRESHOLD) > 0 ? Number(process.env.EVENT_THRESHOLD) : 2;
 
 const GLOBAL = [

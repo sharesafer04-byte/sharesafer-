@@ -11,8 +11,11 @@ import 'firebase_options.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_mode.dart';
+import 'forex/forex_home.dart';
 import 'markets.dart';
 import 'screens/notifications_screen.dart';
+import 'screens/stock_detail_screen.dart';
 import 'services/notification_store.dart';
 
 final FlutterLocalNotificationsPlugin notifPlugin = FlutterLocalNotificationsPlugin();
@@ -277,6 +280,7 @@ void main() async {
   }
   await initNotifications();
   await NotificationStore.instance.load();
+  await loadAppMode();
   if (firebaseReady) {
     await setupFirebaseMessaging();
   }
@@ -409,7 +413,10 @@ class ShareSaferApp extends StatelessWidget {
       title: 'Share Safer AI Pro',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(scaffoldBackgroundColor: const Color(0xFF0B0E14), useMaterial3: true),
-      home: const HomeScreen(),
+      home: ValueListenableBuilder<bool>(
+        valueListenable: forexMode,
+        builder: (context, isForex, _) => isForex ? const ForexHome() : const HomeScreen(),
+      ),
     );
   }
 }
@@ -1634,6 +1641,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _saveState();
   }
 
+  void _openDetail(Map<String, dynamic> s) {
+    final sym = s['symbol'].toString();
+    final h = holdings[sym];
+    DateTime? buyAt;
+    if (h != null) {
+      final ms = (h['buyTime'] ?? 0).toDouble();
+      if (ms > 0) {
+        buyAt = DateTime.fromMillisecondsSinceEpoch(ms.toInt());
+      } else {
+        final b = trades.lastWhere(
+            (t) => t['type'] == 'BUY' && t['stock'] == s['name'],
+            orElse: () => <String, dynamic>{});
+        buyAt = DateTime.tryParse(b['time']?.toString() ?? '');
+      }
+    }
+    Navigator.push(context, MaterialPageRoute(builder: (_) => StockDetailScreen(
+      stock: s,
+      holding: h,
+      buyAt: buyAt,
+      flag: _flagOf(sym),
+      priceLabel: _priceLabel(s),
+      marketOpen: _marketOpenFor(sym),
+      onBuy: () => quickBuy(s['name'], sym, s['price']),
+      onSell: () => quickSell(s['name'], sym, s['price']),
+    )));
+  }
+
   void showMsg(String text) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text))); }
 
   @override
@@ -1647,6 +1681,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: moodColor.withOpacity(0.2), borderRadius: BorderRadius.circular(10), border: Border.all(color: moodColor)),
             child: Text(marketMood, style: TextStyle(color: moodColor, fontSize: 10, fontWeight: FontWeight.bold))),
         ]),
+        actions: const [ModeToggle(), SizedBox(width: 8)],
       ),
       body: IndexedStack(index: _selectedIndex, children: [_buildHomeTab(), _buildMarketsTab(), _buildTradesTab(), _buildAssistantTab(), _buildSettingsTab()]),
       bottomNavigationBar: BottomNavigationBar(backgroundColor: const Color(0xFF151A25), selectedItemColor: const Color(0xFFD4AF37), unselectedItemColor: Colors.grey, currentIndex: _selectedIndex,
@@ -1834,12 +1869,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (candles.isEmpty) return Container(margin: const EdgeInsets.only(bottom: 15), padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: const Text('Loading candles...', style: TextStyle(color: Colors.grey)));
     double minPrice = candles.map((c) => c.low).reduce((a, b) => a < b ? a : b); double maxPrice = candles.map((c) => c.high).reduce((a, b) => a > b ? a : b); double range = maxPrice - minPrice;
     if (range == 0) range = 1;
-    return Container(margin: const EdgeInsets.only(bottom: 15), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
+    return GestureDetector(onTap: () => _openDetail(s), child: Container(margin: const EdgeInsets.only(bottom: 15), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Row(children: [Container(width: 10, height: 10, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)), const SizedBox(width: 8), Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${_flagOf(s['symbol'].toString())} ${s['name']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)), Text(_priceLabel(s), style: TextStyle(color: sigColor))])]), Text(s['signal'], style: TextStyle(color: sigColor, fontWeight: FontWeight.bold))]),
         const SizedBox(height: 15), SizedBox(height: 150, child: CustomPaint(size: Size.infinite, painter: _CandlePainter(candles, minPrice - range * 0.05, range * 1.1))), const SizedBox(height: 10),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [_actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')), const SizedBox(width: 8), _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL'))]),
-      ]));
+      ])));
   }
 
   Widget _buildTradesTab() {
@@ -1964,6 +1999,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _modeTile(String title, String subtitle, TradingMode mode) { bool isSelected = currentMode == mode; return Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: isSelected ? const Color(0xFFD4AF37).withOpacity(0.2) : const Color(0xFF1C212E), borderRadius: BorderRadius.circular(10), border: Border.all(color: isSelected ? const Color(0xFFD4AF37) : Colors.transparent, width: 2)), child: Row(children: [Radio<TradingMode>(value: mode, groupValue: currentMode, activeColor: const Color(0xFFD4AF37), onChanged: (v) { setState(() => currentMode = v!); _saveState(); }), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 11))]))])); }
   Widget _settingTile(IconData icon, String title, String subtitle) { return Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(children: [Icon(icon, color: const Color(0xFFD4AF37)), const SizedBox(width: 15), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12))]))])); }
-  Widget _stockCard(Map<String, dynamic> s) { Color sigColor = getSignalColor(s['signal']); return Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Expanded(child: Row(children: [Container(width: 12, height: 12, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${_flagOf(s['symbol'].toString())} ${s['name']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)), const SizedBox(height: 4), Text('Live • ${_priceLabel(s)}', style: TextStyle(color: sigColor, fontSize: 12, fontWeight: FontWeight.w600)), Text(s['pattern'] ?? '', style: const TextStyle(color: Colors.grey, fontSize: 10))]))])), Row(children: [_actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')), const SizedBox(width: 8), _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL'))])])); }
+  Widget _stockCard(Map<String, dynamic> s) { Color sigColor = getSignalColor(s['signal']); return GestureDetector(onTap: () => _openDetail(s), child: Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF1C212E), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Expanded(child: Row(children: [Container(width: 12, height: 12, decoration: BoxDecoration(color: sigColor, shape: BoxShape.circle)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${_flagOf(s['symbol'].toString())} ${s['name']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)), const SizedBox(height: 4), Text('Live • ${_priceLabel(s)}', style: TextStyle(color: sigColor, fontSize: 12, fontWeight: FontWeight.w600)), Text(s['pattern'] ?? '', style: const TextStyle(color: Colors.grey, fontSize: 10))]))])), Row(children: [_actionBtn('BUY', Colors.green, () => showTradeDialog(s['name'], s['symbol'], s['price'], 'BUY')), const SizedBox(width: 8), _actionBtn('SELL', const Color(0xFFD4AF37), () => showTradeDialog(s['name'], s['symbol'], s['price'], 'SELL'))])]))); }
   Widget _actionBtn(String text, Color color, VoidCallback onTap) { return GestureDetector(onTap: onTap, child: Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8), decoration: BoxDecoration(color: text == 'BUY' ? color : Colors.transparent, borderRadius: BorderRadius.circular(20), border: Border.all(color: color)), child: Text(text, style: TextStyle(color: text == 'BUY' ? Colors.black : color, fontWeight: FontWeight.bold, fontSize: 12)))); }
 }

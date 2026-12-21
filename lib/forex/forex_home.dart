@@ -505,7 +505,6 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
     final double sl = entry - dir * risk;
     final double tp = entry + dir * risk * _rr;
 
-    final double eq = equity;
     final double riskUsd = maxLossUsd;
     double units = riskUsd / (risk * qUsd);
     final double maxUnits = (freeMargin * leverage) / bUsd;

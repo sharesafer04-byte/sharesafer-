@@ -43,8 +43,10 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
   // ---- settings (forex only) ----
   bool autoEnabled = true;
   bool emergencyStop = false;
-  double riskPercent = 0.5;
-  double dailyLossPercent = 2.0;
+  double maxLossUsd = 0.20; // maximum loss of ONE trade if its stop loss is hit (cents)
+  double targetUsd = 1.0; // profit target of ONE trade (dollars)
+  double dailyLossUsd = 1.0; // new auto trades stop when today's loss reaches this
+  double get _rr => (targetUsd / maxLossUsd).clamp(1.0, 20.0).toDouble();
   int maxOpen = 3;
   int leverage = 30;
   double spreadPips = 1.0;
@@ -121,8 +123,9 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
         demoStartAt = DateTime.tryParse(d['demoStartAt']?.toString() ?? '');
         autoEnabled = d['autoEnabled'] != false;
         emergencyStop = d['emergencyStop'] == true;
-        riskPercent = (d['riskPercent'] as num?)?.toDouble() ?? 0.5;
-        dailyLossPercent = (d['dailyLossPercent'] as num?)?.toDouble() ?? 2.0;
+        maxLossUsd = (d['lossV2'] as num?)?.toDouble() ?? 0.20;
+        targetUsd = (d['targetV2'] as num?)?.toDouble() ?? 1.0;
+        dailyLossUsd = (d['dailyV2'] as num?)?.toDouble() ?? 1.0;
         maxOpen = (d['maxOpen'] as num?)?.toInt() ?? 3;
         leverage = (d['leverage'] as num?)?.toInt() ?? 30;
         spreadPips = (d['spreadPips'] as num?)?.toDouble() ?? 1.0;
@@ -185,8 +188,9 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
         'demoStartAt': (demoStartAt ?? DateTime.now()).toIso8601String(),
         'autoEnabled': autoEnabled,
         'emergencyStop': emergencyStop,
-        'riskPercent': riskPercent,
-        'dailyLossPercent': dailyLossPercent,
+        'lossV2': maxLossUsd,
+        'targetV2': targetUsd,
+        'dailyV2': dailyLossUsd,
         'maxOpen': maxOpen,
         'leverage': leverage,
         'spreadPips': spreadPips,
@@ -258,7 +262,7 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
   double get todayPL => equity - _dayStartEquity;
   double get totalPL => equity - startingBalance;
 
-  bool get dailyLossReached => (_dayStartEquity - equity) >= _dayStartEquity * dailyLossPercent / 100;
+  bool get dailyLossReached => (_dayStartEquity - equity) >= dailyLossUsd;
 
   void _rollDay() {
     final n = DateTime.now().toUtc();
@@ -499,15 +503,15 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
     final double half = spreadPips * p.pip / 2;
     final double entry = p.price + dir * half;
     final double sl = entry - dir * risk;
-    final double tp = entry + dir * risk * 2;
+    final double tp = entry + dir * risk * _rr;
 
     final double eq = equity;
-    final double riskUsd = eq * riskPercent / 100;
+    final double riskUsd = maxLossUsd;
     double units = riskUsd / (risk * qUsd);
     final double maxUnits = (freeMargin * leverage) / bUsd;
     units = math.min(units, maxUnits);
-    units = (units / 1000).floorToDouble() * 1000;
-    if (units < 1000) return 'Margin ya risk budget kaafi nahi hai.';
+    units = (units / 10).floorToDouble() * 10;
+    if (units < 10) return 'Margin ya risk budget kaafi nahi hai.';
 
     final int nowMs = DateTime.now().millisecondsSinceEpoch;
     positions[p.symbol] = FxPosition(
@@ -581,12 +585,13 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
 
   void _trail(FxPosition pos, double price) {
     final double fav = pos.dir * (price - pos.entry);
-    if (fav >= pos.risk) {
-      final double be = pos.entry + pos.dir * pos.risk * 0.1;
+    if (fav >= pos.risk * 0.6) {
+      final double be = pos.entry + pos.dir * pos.risk * 0.05;
       pos.sl = pos.dir == 1 ? math.max(pos.sl, be) : math.min(pos.sl, be);
     }
-    if (fav >= pos.risk * 1.5) {
-      final double t = price - pos.dir * pos.risk;
+    final double tpDist = (pos.tp - pos.entry).abs();
+    if (fav >= tpDist * 0.5 && fav >= pos.risk * 1.5) {
+      final double t = price - pos.dir * pos.risk * 2;
       pos.sl = pos.dir == 1 ? math.max(pos.sl, t) : math.min(pos.sl, t);
     }
   }
@@ -1002,7 +1007,7 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
             Expanded(child: _stat('Total P/L', _money(totalPL, sign: true), color: totalPL >= 0 ? Colors.green : Colors.red)),
           ]),
           const SizedBox(height: 8),
-          Text('Daily loss limit: ${dailyLossPercent.toStringAsFixed(1)}% • ${dailyLossReached ? 'LIMIT REACHED' : 'Within limit'}', style: const TextStyle(color: Colors.grey, fontSize: 11)),
+          Text('Daily loss limit: \$${dailyLossUsd.toStringAsFixed(2)} • ${dailyLossReached ? 'LIMIT REACHED' : 'Within limit'}', style: const TextStyle(color: Colors.grey, fontSize: 11)),
         ]),
       ),
       _title('📈 Equity Growth (Live)'),
@@ -1240,7 +1245,7 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
         child: Row(children: [
           const Icon(Icons.shield, color: gold),
           const SizedBox(width: 10),
-          Expanded(child: Text('Risk ${riskPercent.toStringAsFixed(2)}% • SL = 2x ATR • Target 1:2 • Trailing SL • Leverage 1:$leverage', style: const TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 12))),
+          Expanded(child: Text('Loss max ${(maxLossUsd * 100).round()}¢ • Target \$${targetUsd.toStringAsFixed(2)} (1:${_rr.toStringAsFixed(1)}) • Break-even + Trailing • Leverage 1:$leverage', style: const TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 12))),
         ]),
       ),
       const SizedBox(height: 16),
@@ -1393,29 +1398,42 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
           _save();
         },
       ),
-      _settingTile(Icons.security, 'Risk per trade', '${riskPercent.toStringAsFixed(2)}% of equity'),
+      _settingTile(Icons.security, 'Max loss per trade', '${(maxLossUsd * 100).round()}¢ (stop-loss hit hone par)'),
       Slider(
-        value: riskPercent,
-        min: 0.25,
-        max: 1.0,
-        divisions: 3,
+        value: maxLossUsd,
+        min: 0.10,
+        max: 1.00,
+        divisions: 18,
         activeColor: gold,
-        label: '${riskPercent.toStringAsFixed(2)}%',
+        label: '${(maxLossUsd * 100).round()}¢',
         onChanged: (v) {
-          setState(() => riskPercent = v);
+          setState(() => maxLossUsd = v);
           _save();
         },
       ),
-      _settingTile(Icons.warning_amber, 'Daily loss limit', '${dailyLossPercent.toStringAsFixed(1)}% • ${dailyLossReached ? 'LIMIT REACHED' : 'Within limit'}'),
+      _settingTile(Icons.flag, 'Profit target per trade', '\$${targetUsd.toStringAsFixed(2)}  •  1:${_rr.toStringAsFixed(1)}  •  break-even ke liye ~${(maxLossUsd / (maxLossUsd + targetUsd) * 100).toStringAsFixed(0)}% trades jeetna zaruri (kharche alag)'),
       Slider(
-        value: dailyLossPercent,
-        min: 1,
-        max: 5,
-        divisions: 4,
+        value: targetUsd,
+        min: 0.5,
+        max: 5.0,
+        divisions: 9,
         activeColor: gold,
-        label: '${dailyLossPercent.toStringAsFixed(1)}%',
+        label: '\$${targetUsd.toStringAsFixed(2)}',
         onChanged: (v) {
-          setState(() => dailyLossPercent = v);
+          setState(() => targetUsd = v);
+          _save();
+        },
+      ),
+      _settingTile(Icons.warning_amber, 'Daily loss limit', '\$${dailyLossUsd.toStringAsFixed(2)} • ${dailyLossReached ? 'LIMIT REACHED' : 'Within limit'}'),
+      Slider(
+        value: dailyLossUsd,
+        min: 0.5,
+        max: 10,
+        divisions: 19,
+        activeColor: gold,
+        label: '\$${dailyLossUsd.toStringAsFixed(2)}',
+        onChanged: (v) {
+          setState(() => dailyLossUsd = v);
           _save();
         },
       ),

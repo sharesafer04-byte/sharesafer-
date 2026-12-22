@@ -44,7 +44,7 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
   bool autoEnabled = true;
   bool emergencyStop = false;
   double maxLossUsd = 0.20; // maximum loss of ONE trade if its stop loss is hit (cents)
-  double targetUsd = 1.0; // profit target of ONE trade (dollars)
+  double targetUsd = 0.5; // profit target of ONE trade (dollars)
   double dailyLossUsd = 1.0; // new auto trades stop when today's loss reaches this
   double get _rr => (targetUsd / maxLossUsd).clamp(1.0, 20.0).toDouble();
   int maxOpen = 3;
@@ -124,7 +124,7 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
         autoEnabled = d['autoEnabled'] != false;
         emergencyStop = d['emergencyStop'] == true;
         maxLossUsd = (d['lossV2'] as num?)?.toDouble() ?? 0.20;
-        targetUsd = (d['targetV2'] as num?)?.toDouble() ?? 1.0;
+        targetUsd = (d['targetV3'] as num?)?.toDouble() ?? 0.5;
         dailyLossUsd = (d['dailyV2'] as num?)?.toDouble() ?? 1.0;
         maxOpen = (d['maxOpen'] as num?)?.toInt() ?? 3;
         leverage = (d['leverage'] as num?)?.toInt() ?? 30;
@@ -189,7 +189,7 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
         'autoEnabled': autoEnabled,
         'emergencyStop': emergencyStop,
         'lossV2': maxLossUsd,
-        'targetV2': targetUsd,
+        'targetV3': targetUsd,
         'dailyV2': dailyLossUsd,
         'maxOpen': maxOpen,
         'leverage': leverage,
@@ -584,13 +584,12 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
 
   void _trail(FxPosition pos, double price) {
     final double fav = pos.dir * (price - pos.entry);
-    if (fav >= pos.risk * 0.6) {
+    if (fav >= pos.risk) {
       final double be = pos.entry + pos.dir * pos.risk * 0.05;
       pos.sl = pos.dir == 1 ? math.max(pos.sl, be) : math.min(pos.sl, be);
     }
-    final double tpDist = (pos.tp - pos.entry).abs();
-    if (fav >= tpDist * 0.5 && fav >= pos.risk * 1.5) {
-      final double t = price - pos.dir * pos.risk * 2;
+    if (fav >= pos.risk * 1.5) {
+      final double t = price - pos.dir * pos.risk;
       pos.sl = pos.dir == 1 ? math.max(pos.sl, t) : math.min(pos.sl, t);
     }
   }
@@ -647,10 +646,11 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
         _closePosition(pos, marketFill, '⏰ Max hold time ($_maxHoldHours ghante)');
         return;
       }
-      if (heldMin >= 60 && p.m15Closes.length >= 30) {
+      if (heldMin >= 180 && p.m15Closes.length >= 30) {
         final e9 = fxEma(p.m15Closes, 9), e21 = fxEma(p.m15Closes, 21);
         final last = p.m15Closes.last;
-        final bool reversed = pos.dir == 1 ? (e9 < e21 && last < e21) : (e9 > e21 && last > e21);
+        final double a = fxAtr(p.m15Highs, p.m15Lows, p.m15Closes, 14);
+        final bool reversed = pos.dir == 1 ? (e9 < e21 && last < e21 - a * 0.5) : (e9 > e21 && last > e21 + a * 0.5);
         if (reversed) {
           _closePosition(pos, marketFill, '🔄 Trend palat gaya (auto exit)');
           return;
@@ -694,11 +694,14 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
     final double macd = fxMacd(c);
     final double atr = fxAtr(p.m15Highs, p.m15Lows, c, 14);
     if (atr < p.pip * 3 || atr > p.pip * 40) return 0; // dead or too wild market
-    if ((price - e21).abs() > atr * 2.5) return 0; // do not chase a stretched move
-    final bool dailyUp = p.ema20 > p.ema50;
-    final bool dailyDown = p.ema20 < p.ema50;
-    if (dailyUp && e9 > e21 && price > e21 && rsi >= 50 && rsi <= 68 && macd > 0) return 1;
-    if (dailyDown && e9 < e21 && price < e21 && rsi <= 50 && rsi >= 32 && macd < 0) return -1;
+    if ((price - e21).abs() > atr * 1.5) return 0; // do not chase a stretched move
+    if ((e9 - e21).abs() < atr * 0.3) return 0; // flat / weak trend
+    final double prev = c[c.length - 2];
+    // daily trend + weekly momentum + 15m trend must all agree, last candle must move the same way
+    final bool dailyUp = p.ema20 > p.ema50 && p.weeklyRsi >= 50;
+    final bool dailyDown = p.ema20 < p.ema50 && p.weeklyRsi < 50;
+    if (dailyUp && e9 > e21 && price > e21 && price > prev && rsi >= 52 && rsi <= 65 && macd > 0) return 1;
+    if (dailyDown && e9 < e21 && price < e21 && price < prev && rsi <= 48 && rsi >= 35 && macd < 0) return -1;
     return 0;
   }
 
@@ -715,7 +718,7 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
 
     if (positions.containsKey(p.symbol)) return;
     if (positions.length >= maxOpen || _openedToday() >= maxTradesPerDay) return;
-    if (DateTime.now().millisecondsSinceEpoch - (_lastExitMs[p.symbol] ?? 0) < 60 * 60 * 1000) return;
+    if (DateTime.now().millisecondsSinceEpoch - (_lastExitMs[p.symbol] ?? 0) < 120 * 60 * 1000) return;
     if (!fxSessionOkFor(p, nowUtc) || _paused(p.name)) return;
 
     final int dir = _entrySignal(p);
@@ -1413,9 +1416,9 @@ class _ForexHomeState extends State<ForexHome> with WidgetsBindingObserver {
       _settingTile(Icons.flag, 'Profit target per trade', '\$${targetUsd.toStringAsFixed(2)}  •  1:${_rr.toStringAsFixed(1)}  •  break-even ke liye ~${(maxLossUsd / (maxLossUsd + targetUsd) * 100).toStringAsFixed(0)}% trades jeetna zaruri (kharche alag)'),
       Slider(
         value: targetUsd,
-        min: 0.5,
-        max: 5.0,
-        divisions: 9,
+        min: 0.2,
+        max: 2.0,
+        divisions: 18,
         activeColor: gold,
         label: '\$${targetUsd.toStringAsFixed(2)}',
         onChanged: (v) {
